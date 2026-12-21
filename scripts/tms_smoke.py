@@ -2,9 +2,10 @@
 
 Run from repository root: python -m scripts.tms_smoke --live
 """
+
 import argparse
-from datetime import datetime, timedelta, timezone
 import json
+from datetime import datetime, timedelta, timezone
 from urllib import error, request
 from uuid import uuid4
 
@@ -13,7 +14,8 @@ from tms import SANDBOX, TMSClient, TmsError
 
 def verify():
     req = request.Request(
-        SANDBOX + "/v1/sandbox/tenants", method="POST",
+        SANDBOX + "/v1/sandbox/tenants",
+        method="POST",
         headers={"Content-Type": "application/json"},
         data=json.dumps({"name": "ndr-smoke-" + uuid4().hex[:10]}).encode(),
     )
@@ -49,7 +51,14 @@ if __name__ == "__main__":
         parser.error("--live is required; no network call has been made.")
     try:
         verify()
-    except (TmsError, error.URLError, KeyError, StopIteration, AssertionError,
-            TimeoutError, ValueError) as exc:
+    except (
+        TmsError,
+        error.URLError,
+        KeyError,
+        StopIteration,
+        AssertionError,
+        TimeoutError,
+        ValueError,
+    ) as exc:
         raise SystemExit("Sandbox verification failed: " + type(exc).__name__) from None
     print("PASS: target lookup, pincode, reattempt, and duplicate-key replay (one effect).")

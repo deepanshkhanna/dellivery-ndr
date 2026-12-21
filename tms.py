@@ -1,4 +1,5 @@
 """Dellivery TMS adapter. The caller owns a durable idempotency key per business action."""
+
 import email.utils
 import hashlib
 import http.client
@@ -16,6 +17,7 @@ SANDBOX = "https://d2fx6o52qv8n2b.cloudfront.net"
 
 class TmsError(RuntimeError):
     """Deliberately omit URLs, payloads, raw messages and credentials."""
+
     def __init__(self, status=None, *, transient=False, reason="request failed"):
         self.status = self.status_code = status
         self.transient = transient
@@ -24,6 +26,7 @@ class TmsError(RuntimeError):
 
 class RateLimit:
     """Rolling window shared by threads/clients. Deploy one app worker per tenant."""
+
     def __init__(self, clock=time.monotonic, sleep=time.sleep):
         self.clock, self.sleep = clock, sleep
         self.lock = threading.Lock()
@@ -34,14 +37,17 @@ class RateLimit:
             with self.lock:
                 t = self.clock()
                 if len(self.state) > 1024:
-                    self.state = {k: v for k, v in self.state.items()
-                                  if v[1] > t or (v[0] and v[0][-1] + 60 > t)}
+                    self.state = {
+                        k: v
+                        for k, v in self.state.items()
+                        if v[1] > t or (v[0] and v[0][-1] + 60 > t)
+                    }
                 q, block = self.state.setdefault(scope, [deque(), 0])
                 while q and q[0] + 60 <= t:
                     q.popleft()
                 cap = 24 if background else 30
-                wait = max(block - t, q[len(q)-cap] + 60 - t if len(q) >= cap else 0)
-                if deadline is not None and t + max(0,wait) >= deadline:
+                wait = max(block - t, q[len(q) - cap] + 60 - t if len(q) >= cap else 0)
+                if deadline is not None and t + max(0, wait) >= deadline:
                     raise TmsError(429, transient=True, reason="rate limit wait exceeds budget")
                 if wait <= 0:
                     q.append(t)
@@ -87,11 +93,23 @@ def _retry_after(value, now):
 
 
 class TMSClient:
-    def __init__(self, api_key, base_url=None, *, transport=_http, limiter=None,
-                 sleep=time.sleep, now=time.time, jitter=random.random, attempts=5,
-                 timeout=12, budget=75, background=False, before_attempt=None):
-        if not isinstance(api_key, str) or not api_key.strip() or any(
-                c in api_key for c in "\r\n"):
+    def __init__(
+        self,
+        api_key,
+        base_url=None,
+        *,
+        transport=_http,
+        limiter=None,
+        sleep=time.sleep,
+        now=time.time,
+        jitter=random.random,
+        attempts=5,
+        timeout=12,
+        budget=75,
+        background=False,
+        before_attempt=None,
+    ):
+        if not isinstance(api_key, str) or not api_key.strip() or any(c in api_key for c in "\r\n"):
             raise TmsError(401, reason="credential missing or invalid")
         self.base_url = (base_url or os.environ.get("TMS_BASE_URL") or SANDBOX).rstrip("/")
         self._key = api_key
@@ -117,7 +135,7 @@ class TMSClient:
             body, method = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode(), "POST"
         deadline = self._limit.clock() + self._budget
         if self._operation_deadline is not None:
-            deadline = min(deadline,self._operation_deadline)
+            deadline = min(deadline, self._operation_deadline)
         for i in range(self._attempts):
             self._limit.acquire(self._scope, deadline=deadline, background=self.background)
             guard = self.before_attempt
@@ -130,8 +148,9 @@ class TMSClient:
                 raise TmsError(transient=True, reason="request budget exhausted")
             status, headers = None, {}
             try:
-                status, headers, data = self._transport(method, self.base_url + path,
-                                                         h.copy(), body, min(self._timeout, remaining))
+                status, headers, data = self._transport(
+                    method, self.base_url + path, h.copy(), body, min(self._timeout, remaining)
+                )
                 if 200 <= status < 300:
                     obj = json.loads(data) if data else {}
                     if isinstance(obj, dict):
@@ -142,7 +161,9 @@ class TMSClient:
             except (OSError, http.client.HTTPException, UnicodeError, ValueError):
                 # Connection lost after commit or truncated JSON: same body and key next time.
                 status, headers = None, {}
-            retry = _retry_after(headers.get("Retry-After") or headers.get("retry-after"), self._now)
+            retry = _retry_after(
+                headers.get("Retry-After") or headers.get("retry-after"), self._now
+            )
             backoff = min(8.0, 0.4 * 2**i) * (1 + 0.25 * self._jitter())
             if status == 429:
                 self._limit.defer(self._scope, max(retry, backoff))
@@ -170,8 +191,9 @@ class TMSClient:
             raise ValueError("NDR status must be open or closed")
         page = 1
         while True:
-            p = self._call("/v1/ndr?" + parse.urlencode(
-                {"status": status, "page": page, "per_page": 50}))
+            p = self._call(
+                "/v1/ndr?" + parse.urlencode({"status": status, "page": page, "per_page": 50})
+            )
             rows = p.get("data")
             if not isinstance(rows, list) or "next_page" not in p:
                 raise TmsError(reason="invalid NDR response")
@@ -196,8 +218,9 @@ class TMSClient:
         return self._write(awb, "reattempt", {"date": date, "slot": slot, "note": note}, key)
 
     def address(self, awb, line1, landmark, city, pincode, key):
-        return self._write(awb, "address", dict(line1=line1, landmark=landmark, city=city,
-                                                pincode=pincode), key)
+        return self._write(
+            awb, "address", dict(line1=line1, landmark=landmark, city=city, pincode=pincode), key
+        )
 
     def payment_mode(self, awb, key):
         return self._write(awb, "payment-mode", {"mode": "prepaid"}, key)

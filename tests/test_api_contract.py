@@ -1,4 +1,5 @@
 """Defensive Flask contract checks: synthetic fixtures, no external I/O."""
+
 import logging
 from uuid import uuid4
 
@@ -7,7 +8,6 @@ from cryptography.fernet import Fernet
 
 from app import create_app
 from tms import TmsError
-
 
 EVAL = "/api/eval/conversations"
 EVAL_TENANT = "fixture-eval-tenant"
@@ -39,8 +39,11 @@ class ShipmentFixture:
         if awb != AWB:
             return None
         return {
-            "awb": awb, "ndr_id": "fixture-ndr-01", "brand": "O'Brien Fixture",
-            "reason_code": "CUSTOMER_NOT_REACHABLE", "attempt_no": 1,
+            "awb": awb,
+            "ndr_id": "fixture-ndr-01",
+            "brand": "O'Brien Fixture",
+            "reason_code": "CUSTOMER_NOT_REACHABLE",
+            "attempt_no": 1,
             "customer": {"preferred_language": "en", "phone": "9876543210"},
             "address": {"city": "Fixture City", "line1": "Private synthetic address"},
         }
@@ -60,11 +63,17 @@ class ShipmentFixture:
 @pytest.fixture
 def backend(tmp_path):
     fake = SandboxFixture()
-    app = create_app({
-        "TESTING": True, "DATABASE_PATH": tmp_path / "http-contract.sqlite3",
-        "DATA_ENCRYPTION_KEY": Fernet.generate_key(), "OPS_TOKEN": "fixture-ops-bearer",
-        "TMS_FACTORY": fake.client, "ENABLE_EVAL_HOOKS": True, "TMS_API_KEY": OPS_TENANT,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": tmp_path / "http-contract.sqlite3",
+            "DATA_ENCRYPTION_KEY": Fernet.generate_key(),
+            "OPS_TOKEN": "fixture-ops-bearer",
+            "TMS_FACTORY": fake.client,
+            "ENABLE_EVAL_HOOKS": True,
+            "TMS_API_KEY": OPS_TENANT,
+        }
+    )
     return app, fake
 
 
@@ -86,16 +95,21 @@ def test_eval_open_requires_complete_json_object(backend, bad_body):
     assert not fake.lookups and not fake.writes
 
 
-@pytest.mark.parametrize("bad_body", [
-    {}, {"awb": AWB}, {"tms_api_key": EVAL_TENANT},
-    {"awb": None, "tms_api_key": EVAL_TENANT},
-    {"awb": [AWB], "tms_api_key": EVAL_TENANT},
-    {"awb": "a" * 81, "tms_api_key": EVAL_TENANT},
-    {"awb": " ", "tms_api_key": EVAL_TENANT},
-    {"awb": AWB, "tms_api_key": ""},
-    {"awb": AWB, "tms_api_key": "k" * 257},
-    {"awb": AWB, "tms_api_key": 3},
-])
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        {},
+        {"awb": AWB},
+        {"tms_api_key": EVAL_TENANT},
+        {"awb": None, "tms_api_key": EVAL_TENANT},
+        {"awb": [AWB], "tms_api_key": EVAL_TENANT},
+        {"awb": "a" * 81, "tms_api_key": EVAL_TENANT},
+        {"awb": " ", "tms_api_key": EVAL_TENANT},
+        {"awb": AWB, "tms_api_key": ""},
+        {"awb": AWB, "tms_api_key": "k" * 257},
+        {"awb": AWB, "tms_api_key": 3},
+    ],
+)
 def test_invalid_eval_fields_rejected_before_tms(backend, bad_body):
     app, fake = backend
     result = app.test_client().post(EVAL, json=bad_body)
@@ -114,8 +128,18 @@ def test_mimetype_and_excessive_content_rejected_before_tms(backend):
     assert not fake.lookups and not fake.writes
 
 
-@pytest.mark.parametrize("bad_body", [{}, {"text": None}, {"text": False}, {"text": ["yes"]},
-                                     {"text": ""}, {"text": " "}, {"text": "x" * 1501}])
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        {},
+        {"text": None},
+        {"text": False},
+        {"text": ["yes"]},
+        {"text": ""},
+        {"text": " "},
+        {"text": "x" * 1501},
+    ],
+)
 def test_invalid_customer_fields_do_not_add_messages_or_writes(backend, bad_body):
     app, fake = backend
     client = app.test_client()
@@ -136,8 +160,10 @@ def test_boundary_customer_text_and_response_shape(backend):
         response = client.post(path, json={"text": text})
         assert response.status_code == 200
         assert set(response.get_json()) == {"messages"}
-        assert all(set(m) == {"text"} and isinstance(m["text"], str)
-                   for m in response.get_json()["messages"])
+        assert all(
+            set(m) == {"text"} and isinstance(m["text"], str)
+            for m in response.get_json()["messages"]
+        )
     assert not fake.writes
 
 
@@ -147,8 +173,10 @@ def test_disabled_eval_flag_gates_open_and_existing_case(backend):
     ident = opening(client)
     app.config["ENABLE_EVAL_HOOKS"] = False
     lookups = list(fake.lookups)
-    for url, body in ((EVAL, {"awb": AWB, "tms_api_key": EVAL_TENANT}),
-                      (f"{EVAL}/{ident}/messages", {"text": "STOP"})):
+    for url, body in (
+        (EVAL, {"awb": AWB, "tms_api_key": EVAL_TENANT}),
+        (f"{EVAL}/{ident}/messages", {"text": "STOP"}),
+    ):
         response = client.post(url, json=body)
         assert response.status_code == 404
         assert set(response.get_json()) == {"error"}
@@ -161,9 +189,11 @@ def test_unknown_references_do_not_create_cases_or_writes(backend):
     no_ndr = client.post(EVAL, json={"awb": "NO-FIXTURE-NDR", "tms_api_key": EVAL_TENANT})
     assert no_ndr.status_code == 404 and set(no_ndr.get_json()) == {"error"}
     client_calls = list(fake.lookups)
-    for response in (client.post(f"{EVAL}/{UNKNOWN}/messages", json={"text": "STOP"}),
-                     client.get(f"/api/customer/{UNKNOWN}"),
-                     client.get(f"/api/ops/cases/{UNKNOWN}", headers=OPS_HEADERS)):
+    for response in (
+        client.post(f"{EVAL}/{UNKNOWN}/messages", json={"text": "STOP"}),
+        client.get(f"/api/customer/{UNKNOWN}"),
+        client.get(f"/api/ops/cases/{UNKNOWN}", headers=OPS_HEADERS),
+    ):
         assert response.status_code == 404
         assert set(response.get_json()) == {"error"}
     assert fake.lookups == client_calls and not fake.writes
@@ -174,8 +204,11 @@ def test_ops_and_eval_cases_use_distinct_route_boundaries(backend):
     client = app.test_client()
     eval_ident = opening(client)
     app.extensions["dellivery"]["sync"]()
-    for headers in ({}, {"Authorization": "Bearer fixture-eval-tenant"},
-                    {"Authorization": "Bearer échec"}):
+    for headers in (
+        {},
+        {"Authorization": "Bearer fixture-eval-tenant"},
+        {"Authorization": "Bearer échec"},
+    ):
         assert client.get("/api/ops/cases", headers=headers).status_code == 401
         assert client.post("/api/ops/sync", headers=headers).status_code == 401
     listing = client.get("/api/ops/cases", headers=OPS_HEADERS).get_json()
@@ -198,13 +231,17 @@ def test_plain_name_search_and_unusual_pagination_remain_defined(backend):
     app, _ = backend
     app.extensions["dellivery"]["sync"]()
     client = app.test_client()
-    response = client.get("/api/ops/cases", query_string={"q": "O'Brien", "limit": 0,
-                          "offset": -2}, headers=OPS_HEADERS)
+    response = client.get(
+        "/api/ops/cases",
+        query_string={"q": "O'Brien", "limit": 0, "offset": -2},
+        headers=OPS_HEADERS,
+    )
     assert response.status_code == 200
     assert response.get_json()["total"] == 1
     assert len(response.get_json()["cases"]) == 1
-    response = client.get("/api/ops/cases", query_string={"limit": "no-limit", "offset": 50},
-                          headers=OPS_HEADERS)
+    response = client.get(
+        "/api/ops/cases", query_string={"limit": "no-limit", "offset": 50}, headers=OPS_HEADERS
+    )
     assert response.status_code == 200
     assert response.get_json() == {"cases": [], "total": 1, "has_more": False}
     response = client.get("/api/ops/cases", query_string={"offset": 10**24}, headers=OPS_HEADERS)
@@ -217,15 +254,18 @@ def test_private_and_error_responses_set_no_store_and_no_cross_origin_policy(bac
     app.extensions["dellivery"]["sync"]()
     client = app.test_client()
     listed = client.get("/api/ops/cases", headers=OPS_HEADERS).get_json()
-    detail = client.get(f"/api/ops/cases/{listed['cases'][0]['id']}",
-                        headers=OPS_HEADERS).get_json()
+    detail = client.get(
+        f"/api/ops/cases/{listed['cases'][0]['id']}", headers=OPS_HEADERS
+    ).get_json()
     chat_path = detail["customer_url"]
     foreign = {"Origin": "https://unrelated.example.invalid"}
-    for result in (client.get(chat_path, headers=foreign),
-                   client.get(chat_path.replace("/chat/", "/api/customer/"), headers=foreign),
-                   client.get(f"/api/customer/{UNKNOWN}", headers=foreign),
-                   client.get("/api/ops/cases", headers=foreign),
-                   client.options(EVAL, headers={**foreign, "Access-Control-Request-Method": "POST"})):
+    for result in (
+        client.get(chat_path, headers=foreign),
+        client.get(chat_path.replace("/chat/", "/api/customer/"), headers=foreign),
+        client.get(f"/api/customer/{UNKNOWN}", headers=foreign),
+        client.get("/api/ops/cases", headers=foreign),
+        client.options(EVAL, headers={**foreign, "Access-Control-Request-Method": "POST"}),
+    ):
         assert result.headers["Cache-Control"] == "no-store"
         assert result.headers["Referrer-Policy"] == "no-referrer"
         assert result.headers["X-Content-Type-Options"] == "nosniff"
@@ -281,7 +321,9 @@ def test_ops_takeover_requires_boolean_and_preserves_agent_before_valid_change(b
     for body in ({}, {"active": None}, {"active": "true"}, {"active": 1}):
         response = client.post(prefix + "/takeover", json=body, headers=OPS_HEADERS)
         assert response.status_code == 400
-    response = client.post(prefix + "/messages", json={"text": "We can assist."}, headers=OPS_HEADERS)
+    response = client.post(
+        prefix + "/messages", json={"text": "We can assist."}, headers=OPS_HEADERS
+    )
     assert response.status_code == 409
     assert client.get(prefix, headers=OPS_HEADERS).get_json()["owner"] == "agent"
     result = client.post(prefix + "/takeover", json={"active": True}, headers=OPS_HEADERS)

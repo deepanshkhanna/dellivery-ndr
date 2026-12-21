@@ -1,4 +1,5 @@
 """Deterministic contract tests, including commit-before-disconnect."""
+
 import json
 import unittest
 from email.utils import formatdate
@@ -22,9 +23,16 @@ class FakeTime:
 
 def client(transport, clock=None, limiter=None, key="tenant-example", **opts):
     clock = clock or FakeTime()
-    return TMSClient(key, "https://test.invalid", transport=transport,
-                     limiter=limiter or RateLimit(clock.now, clock.sleep),
-                     sleep=clock.sleep, now=clock.now, jitter=lambda: 0, **opts)
+    return TMSClient(
+        key,
+        "https://test.invalid",
+        transport=transport,
+        limiter=limiter or RateLimit(clock.now, clock.sleep),
+        sleep=clock.sleep,
+        now=clock.now,
+        jitter=lambda: 0,
+        **opts,
+    )
 
 
 def replies(*sequence):
@@ -46,8 +54,7 @@ class ClientTest(unittest.TestCase):
             return 200, {}, json.dumps(seen[k]).encode()
 
         c = client(transport)
-        args = ("synthetic-awb", "2027-01-05", "morning", "customer confirmed",
-                "decision-unique-1")
+        args = ("synthetic-awb", "2027-01-05", "morning", "customer confirmed", "decision-unique-1")
         self.assertEqual(c.reattempt(*args), {"ok": True})
         # Restart app and replay durable outbox with persisted key and body.
         self.assertEqual(client(transport).reattempt(*args), {"ok": True})
@@ -56,9 +63,11 @@ class ClientTest(unittest.TestCase):
 
     def test_truncated_success_reuses_key(self):
         calls = []
+
         def transport(method, url, headers, body, timeout):
             calls.append(headers["Idempotency-Key"])
             return (200, {}, b"{") if len(calls) == 1 else (200, {}, b'{"ok":true}')
+
         self.assertTrue(client(transport).opt_out("a", "optout-1")["ok"])
         self.assertEqual(calls, ["optout-1", "optout-1"])
 
@@ -92,7 +101,11 @@ class ClientTest(unittest.TestCase):
         t = FakeTime()
         lim = RateLimit(t.now, t.sleep)
         calls = []
-        transport = lambda *args: (calls.append(args) or (200, {}, b"{}"))
+
+        def transport(*args):
+            calls.append(args)
+            return 200, {}, b"{}"
+
         a = client(transport, t, lim)
         for _ in range(30):
             a.get_shipment("synthetic-awb")
@@ -109,16 +122,24 @@ class ClientTest(unittest.TestCase):
     def test_429_then_503_honor_retry_after_seconds_and_http_date(self):
         t = FakeTime()
         date = formatdate(t.now() + 13, usegmt=True)
-        c = client(replies((429, {"Retry-After": "7"}, b""),
-                           (503, {"Retry-After": date}, b""),
-                           (200, {}, b'{"awb":"a"}')), t)
+        c = client(
+            replies(
+                (429, {"Retry-After": "7"}, b""),
+                (503, {"Retry-After": date}, b""),
+                (200, {}, b'{"awb":"a"}'),
+            ),
+            t,
+        )
         self.assertEqual(c.get_shipment("a"), {"awb": "a"})
         self.assertEqual(t.sleeps, [7, 6])
 
     def test_per_key_limit_crosses_clients_but_not_tenants(self):
         t = FakeTime()
         lim = RateLimit(t.now, t.sleep)
-        transport = lambda *args: (200, {}, b"{}")
+
+        def transport(*_args):
+            return 200, {}, b"{}"
+
         a, b = (client(transport, t, lim) for _ in range(2))
         for _ in range(15):
             a.get_shipment("a")
@@ -132,27 +153,29 @@ class ClientTest(unittest.TestCase):
         t = FakeTime()
         lim = RateLimit(t.now, t.sleep)
         with self.assertRaises(TmsError):
-            client(replies((429, {"Retry-After": "65"}, b"")), t, lim,
-                   attempts=1).get_shipment("a")
+            client(replies((429, {"Retry-After": "65"}, b"")), t, lim, attempts=1).get_shipment("a")
         client(replies((200, {}, b"{}")), t, lim).get_shipment("b")
         self.assertEqual(t.sleeps, [65.0])
 
     def test_filtered_awb_and_pagination(self):
         paths = []
+
         def transport(method, url, *args):
             query = parse_qs(urlsplit(url).query)
             paths.append(query)
             page = int(query.get("page", [1])[0])
-            result = {"data": [{"awb": "a/b"}] if page == 1 else [{"awb": "x"}],
-                      "next_page": 2 if page == 1 else None}
+            result = {
+                "data": [{"awb": "a/b"}] if page == 1 else [{"awb": "x"}],
+                "next_page": 2 if page == 1 else None,
+            }
             return 200, {}, json.dumps(result).encode()
+
         c = client(transport)
         self.assertEqual(c.get_ndr("a/b")["awb"], "a/b")
         self.assertIsNone(c.get_ndr("no-match"))
         self.assertEqual([i["awb"] for i in c.list_ndr("closed")], ["a/b", "x"])
         self.assertEqual(paths[0], {"awb": ["a/b"]})
-        self.assertEqual(paths[-1], {"status": ["closed"], "page": ["2"],
-                                     "per_page": ["50"]})
+        self.assertEqual(paths[-1], {"status": ["closed"], "page": ["2"], "per_page": ["50"]})
 
     def test_wrong_cursor_is_rejected(self):
         c = client(replies((200, {}, b'{"data":[],"next_page":1}')))
@@ -161,20 +184,36 @@ class ClientTest(unittest.TestCase):
 
     def test_write_endpoints_and_payloads(self):
         records = []
+
         def transport(method, url, headers, body, timeout):
-            records.append((method, urlsplit(url).path, headers.get("Idempotency-Key"),
-                            json.loads(body) if body else None))
+            records.append(
+                (
+                    method,
+                    urlsplit(url).path,
+                    headers.get("Idempotency-Key"),
+                    json.loads(body) if body else None,
+                )
+            )
             return 200, {}, b"{}"
+
         c = client(transport)
         c.address("a/b", "example", "park", "City", "560001", "k1")
         c.payment_mode("a/b", "k2")
         c.rto("a/b", "refused", "k3")
         c.opt_out("a/b", "k4")
         c.pincode("560001")
-        self.assertEqual(records[0], ("POST", "/v1/shipments/a%2Fb/address", "k1",
-            {"line1": "example", "landmark": "park", "city": "City", "pincode": "560001"}))
-        self.assertEqual(records[1][1:], ("/v1/shipments/a%2Fb/payment-mode", "k2",
-                                          {"mode": "prepaid"}))
+        self.assertEqual(
+            records[0],
+            (
+                "POST",
+                "/v1/shipments/a%2Fb/address",
+                "k1",
+                {"line1": "example", "landmark": "park", "city": "City", "pincode": "560001"},
+            ),
+        )
+        self.assertEqual(
+            records[1][1:], ("/v1/shipments/a%2Fb/payment-mode", "k2", {"mode": "prepaid"})
+        )
         self.assertEqual(records[2][3], {"reason": "refused"})
         self.assertEqual(records[3][3], {})
         self.assertEqual(records[4], ("GET", "/v1/pincodes/560001", None, None))
@@ -198,13 +237,17 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(TmsError):
             c.opt_out("a", None)
 
+
 class BudgetTest(unittest.TestCase):
     def test_polling_leaves_quota_for_interactive_calls(self):
-        t=FakeTime()
-        limit=RateLimit(t.now,t.sleep)
-        transport=lambda *args: (200,{},b"{}")
-        poll=client(transport,t,limit,background=True,budget=10)
-        interactive=client(transport,t,limit,budget=10)
+        t = FakeTime()
+        limit = RateLimit(t.now, t.sleep)
+
+        def transport(*_args):
+            return 200, {}, b"{}"
+
+        poll = client(transport, t, limit, background=True, budget=10)
+        interactive = client(transport, t, limit, budget=10)
         for _ in range(24):
             poll.get_shipment("awb")
         with self.assertRaises(TmsError):
@@ -213,12 +256,12 @@ class BudgetTest(unittest.TestCase):
             interactive.get_shipment("awb")
         with self.assertRaises(TmsError):
             interactive.get_shipment("awb")
-        self.assertEqual(t.sleeps,[])
+        self.assertEqual(t.sleeps, [])
 
     def test_extreme_retry_after_is_not_an_extreme_request_time(self):
-        t=FakeTime()
-        c=client(replies((429,{"Retry-After":"1800"},b"")),t,budget=50)
+        t = FakeTime()
+        c = client(replies((429, {"Retry-After": "1800"}, b"")), t, budget=50)
         with self.assertRaises(TmsError) as result:
             c.get_shipment("awb")
         self.assertTrue(result.exception.transient)
-        self.assertEqual(t.sleeps,[])
+        self.assertEqual(t.sleeps, [])

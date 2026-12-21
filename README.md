@@ -137,3 +137,11 @@ Cold import checks each shipment for an existing opt-out before opening chat. At
 ## Backend verification gates
 
 See [API contract](docs/api.md), [production research and decisions](docs/backend-research.md), and [accuracy, fallback, security and latency gates](docs/quality-gates.md). Run `python -m scripts.bench_backend --help` for the local synthetic benchmark. Do not present in-process benchmark latencies as hosted or TMS-service measurements. The interactive backend has a shared elapsed-time budget (`INTERACTIVE_TMS_BUDGET_SECONDS`, default 20); if it cannot acknowledge an operation in time, it returns an error and reconciles only durable, still-authorized writes using the same key.
+
+### Codex backend QA skill
+
+From the directory containing `app.py`, invoke `$dellivery-backend-qa` in Codex. The [repo-scoped skill](.agents/skills/dellivery-backend-qa/SKILL.md) routes backend changes to the existing tests, the supplied-corpus replay, or the isolated benchmark. It requires no separate skill install or remote access and does not touch the UI or deploy.
+
+References: [Codex repo skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills), [pytest invocation](https://docs.pytest.org/en/stable/how-to/usage.html), [Ruff lint](https://docs.astral.sh/ruff/linter/) and [Ruff format check](https://docs.astral.sh/ruff/formatter/).
+
+Use `python -m scripts.backend_qa` for one portable command that checks lint, formatting, and backend regressions. Append `--corpus /path/to/sample_conversations.jsonl` for an exact-match gate, or `--benchmark` for synthetic latencies. Both options run locally; the supplied corpus is not in the repo. CI runs that same default command on Linux and Windows. The project also includes the first-party [security-best-practices skill](https://github.com/openai/skills/tree/49f948faa9258a0c61caceaf225e179651397431/skills/.curated/security-best-practices) for defensive review; no global install, extension or new account access is required.

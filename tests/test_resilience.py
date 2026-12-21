@@ -1,15 +1,16 @@
 """Deterministic multi-request fault tests through the Flask API; no external calls."""
+
+import json
+import sqlite3
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date
 from threading import Event, Lock
-import json
-import sqlite3
 
+import pytest
 from cryptography.fernet import Fernet
 from flask import request
-import pytest
 
 from app import create_app
 from tms import TmsError
@@ -24,14 +25,18 @@ AWB2 = "FIXTURE-TWO"
 
 def shipping_event(awb=AWB, *, phone="+91 98765 43210", reason="CUSTOMER_NOT_REACHABLE"):
     return {
-        "awb": awb, "ndr_id": "NDR-" + awb, "brand": "Fixture brand",
-        "reason_code": reason, "customer": {"preferred_language": "en", "phone": phone},
+        "awb": awb,
+        "ndr_id": "NDR-" + awb,
+        "brand": "Fixture brand",
+        "reason_code": reason,
+        "customer": {"preferred_language": "en", "phone": phone},
         "address": {"city": "Fixture City", "line1": "Fixture initial address"},
     }
 
 
 class InMemoryTms:
     """Single synthetic backend sharing idempotency results across its clients."""
+
     def __init__(self):
         self.today = date(2027, 1, 4)
         self.events = {(TENANT, AWB): shipping_event()}
@@ -66,18 +71,28 @@ class InMemoryTms:
             s = self.state[(tenant, awb)]
             self.applied[(tenant, key)] = (awb, kind, deepcopy(payload))
             if kind == "reattempt":
-                s.update(status="REATTEMPT_SCHEDULED", next_attempt={
-                    "date": payload["date"], "slot": payload["slot"],
-                })
+                s.update(
+                    status="REATTEMPT_SCHEDULED",
+                    next_attempt={
+                        "date": payload["date"],
+                        "slot": payload["slot"],
+                    },
+                )
             elif kind == "opt_out":
                 s["opted_out"] = True
             elif kind == "address":
                 s["address"] = deepcopy(payload)
-            s.setdefault("timeline", []).append({
-                "event": {"reattempt": "REATTEMPT_SCHEDULED", "address": "ADDRESS_UPDATED",
-                          "opt_out": "OPTED_OUT"}[kind],
-                "at": "2027-01-04T08:00:00Z", "detail": "Synthetic event",
-            })
+            s.setdefault("timeline", []).append(
+                {
+                    "event": {
+                        "reattempt": "REATTEMPT_SCHEDULED",
+                        "address": "ADDRESS_UPDATED",
+                        "opt_out": "OPTED_OUT",
+                    }[kind],
+                    "at": "2027-01-04T08:00:00Z",
+                    "detail": "Synthetic event",
+                }
+            )
             result = deepcopy(s)
         if fault == "after-commit":
             raise TmsError(502, transient=True)
@@ -92,12 +107,20 @@ class TmsBinding:
         return self.backend.events.get((self.tenant, awb))
 
     def list_ndr(self, status="open"):
-        return (event for (tenant, _), event in self.backend.events.items() if tenant == self.tenant)
+        return (
+            event for (tenant, _), event in self.backend.events.items() if tenant == self.tenant
+        )
 
     def get_shipment(self, awb):
         s = self.backend.state[(self.tenant, awb)]
-        return {"awb": awb, "opted_out": False, "next_attempt": None,
-                "status": "NDR", "timeline": [], **deepcopy(s)}
+        return {
+            "awb": awb,
+            "opted_out": False,
+            "next_attempt": None,
+            "status": "NDR",
+            "timeline": [],
+            **deepcopy(s),
+        }
 
     def pincode(self, pin):
         self.backend.pins.append(pin)
@@ -107,26 +130,38 @@ class TmsBinding:
         return {"valid": True, "serviceable": self.backend.pin_result[pin]}
 
     def reattempt(self, awb, date, slot, note, key):
-        return self.backend.write(self.tenant, awb, "reattempt", key,
-                                  {"date": date, "slot": slot, "note": note})
+        return self.backend.write(
+            self.tenant, awb, "reattempt", key, {"date": date, "slot": slot, "note": note}
+        )
 
     def opt_out(self, awb, key):
         return self.backend.write(self.tenant, awb, "opt_out", key, {})
 
     def address(self, awb, line1, landmark, city, pincode, key):
-        return self.backend.write(self.tenant, awb, "address", key,
-                                  dict(line1=line1, landmark=landmark, city=city, pincode=pincode))
+        return self.backend.write(
+            self.tenant,
+            awb,
+            "address",
+            key,
+            dict(line1=line1, landmark=landmark, city=city, pincode=pincode),
+        )
 
 
 @pytest.fixture
 def env(tmp_path):
     tms = InMemoryTms()
-    app = create_app({
-        "TESTING": True, "DATABASE_PATH": tmp_path / "resilience.sqlite3",
-        "DATA_ENCRYPTION_KEY": Fernet.generate_key(), "OPS_TOKEN": "operator-fixture-token",
-        "TMS_API_KEY": TENANT, "TMS_FACTORY": tms.factory, "ENABLE_EVAL_HOOKS": True,
-        "TODAY_IST": lambda: tms.today,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": tmp_path / "resilience.sqlite3",
+            "DATA_ENCRYPTION_KEY": Fernet.generate_key(),
+            "OPS_TOKEN": "operator-fixture-token",
+            "TMS_API_KEY": TENANT,
+            "TMS_FACTORY": tms.factory,
+            "ENABLE_EVAL_HOOKS": True,
+            "TODAY_IST": lambda: tms.today,
+        }
+    )
     return app, tms
 
 
@@ -154,10 +189,12 @@ def visible_rows(app, ident):
     with sqlite3.connect(app.config["DATABASE_PATH"]) as con:
         return {
             "case": con.execute("SELECT owner,status FROM cases WHERE id=?", (ident,)).fetchone(),
-            "events": dict(con.execute(
-                "SELECT type,count(*) FROM events WHERE id=? GROUP BY type", (ident,))),
-            "message_count": con.execute("SELECT count(*) FROM messages WHERE id=?",
-                                         (ident,)).fetchone()[0],
+            "events": dict(
+                con.execute("SELECT type,count(*) FROM events WHERE id=? GROUP BY type", (ident,))
+            ),
+            "message_count": con.execute(
+                "SELECT count(*) FROM messages WHERE id=?", (ident,)
+            ).fetchone()[0],
         }
 
 
@@ -177,8 +214,9 @@ def test_same_confirmation_from_two_concurrent_requests_writes_once(env):
     tms.block_request = True
 
     def confirm(which):
-        return send(app.test_client(), path, "Yes, correct",
-                    headers={"X-Fixture-Concurrency": which})["messages"]
+        return send(
+            app.test_client(), path, "Yes, correct", headers={"X-Fixture-Concurrency": which}
+        )["messages"]
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         future1 = executor.submit(confirm, "first")
@@ -233,7 +271,8 @@ def test_stop_suppresses_same_customer_on_second_awb_but_not_another_tenant(env)
     tms.events[(TENANT, AWB2)] = shipping_event(AWB2, phone="9876543210")
     tms.events[(TENANT, "FIXTURE-THREE")] = shipping_event("FIXTURE-THREE")
     tms.events[(TENANT, "DIFFERENT-CUSTOMER")] = shipping_event(
-        "DIFFERENT-CUSTOMER", phone="9876543211")
+        "DIFFERENT-CUSTOMER", phone="9876543211"
+    )
     tms.events[(OTHER_TENANT, AWB)] = shipping_event(AWB)
     client = app.test_client()
     first = kickoff(client)
@@ -283,7 +322,9 @@ def test_transient_pincode_failure_is_not_a_negative_serviceability_result(env):
     assert not tms.applied
     send(client, path, "Yes")
     assert tms.pins == ["110021", "110021", "110020"]
-    assert [p["pincode"] for _, action, p in tms.applied.values() if action == "address"] == ["110020"]
+    assert [p["pincode"] for _, action, p in tms.applied.values() if action == "address"] == [
+        "110020"
+    ]
 
 
 def test_sunday_and_midnight_expiry_cant_be_confirmed(env):
@@ -325,8 +366,14 @@ def test_ops_can_read_authorized_transcript_but_not_pii_in_timeline_or_logs(env,
     assert client.get(ops_case).status_code == 401
     authorized = client.get(ops_case, headers=OPS).get_json()
     path = authorized["customer_url"].replace("/chat/", "/api/customer/") + "/messages"
-    private_bits = ("Flat 5, Lake Road", "Clock Tower", "110020", "+91 98765 43210",
-                    "fixture.user@example.invalid", TENANT)
+    private_bits = (
+        "Flat 5, Lake Road",
+        "Clock Tower",
+        "110020",
+        "+91 98765 43210",
+        "fixture.user@example.invalid",
+        TENANT,
+    )
     send(client, path, "New address: Flat 5, Lake Road, near Clock Tower, PIN 110020")
     send(client, path, "Yes")
     send(client, path, "My number is +91 98765 43210 and email fixture.user@example.invalid")
@@ -365,11 +412,19 @@ def test_tms_review_uses_read_only_sanitized_shipment_and_uncertain_journal(env)
     view = checked.get_json()
     assert view["status"] == "REATTEMPT_SCHEDULED"
     assert view["next_attempt"] == {"date": "2027-01-05", "slot": "morning"}
-    assert view["timeline"] == [{"at": "2027-01-04T08:00:00Z",
-                                "event": "REATTEMPT_SCHEDULED"}]
+    assert view["timeline"] == [{"at": "2027-01-04T08:00:00Z", "event": "REATTEMPT_SCHEDULED"}]
     assert view["write_journal"] == [{"kind": "reattempt", "status": "started"}]
     assert view["review"]["reason"] == "new_reply_during_uncertain_write"
     public_json = json.dumps(view)
-    assert all(s not in public_json for s in ("payment_link", "Fixture secret", "9876543210",
-                                             "example.invalid", TENANT, tms.calls[0][3]))
+    assert all(
+        s not in public_json
+        for s in (
+            "payment_link",
+            "Fixture secret",
+            "9876543210",
+            "example.invalid",
+            TENANT,
+            tms.calls[0][3],
+        )
+    )
     assert len(tms.calls) == len(tms.applied) == 1

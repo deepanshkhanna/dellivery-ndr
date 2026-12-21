@@ -1,0 +1,2 @@
+# Preserve upstream skill text verbatim.
+.agents/skills/security-best-practices/** -whitespace

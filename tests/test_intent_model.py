@@ -1,9 +1,9 @@
 """Independent, hand-written scenarios; no pilot corpus used in this test."""
+
 import dataclasses
 import unittest
 
 from intent_model import INTENTS, IntentPrediction, classify
-
 
 # Fixed challenge set written separately from the training examples. Ambiguous
 # wording may abstain; a confident wrong topic is worse than missing a hint.

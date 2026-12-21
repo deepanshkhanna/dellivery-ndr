@@ -9,26 +9,29 @@ codes are accepted except labels' explicit negative pin, when present. Empty
 conversations exercise the actual app timer with an isolated mock TMS. This
 is a public training-set check, not hidden-set or live delivery accuracy.
 """
+
 import argparse
+import json
+import re
+import sqlite3
+import unicodedata
 from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
-import json
 from pathlib import Path
-import re
-import sqlite3
 from tempfile import TemporaryDirectory
-import unicodedata
 
 import conversation as policy
 
-
 FIXTURE_TODAY = date(2027, 1, 4)  # Monday; +1, +2 are valid IST days.
 WRITE_KINDS = {
-    "address_update": "address", "prepaid": "payment_mode", "reattempt": "reattempt",
-    "rto": "rto", "opt_out": "opt_out",
+    "address_update": "address",
+    "prepaid": "payment_mode",
+    "reattempt": "reattempt",
+    "rto": "rto",
+    "opt_out": "opt_out",
 }
 RESCUE_OUTCOMES = {"address_update", "prepaid", "reattempt"}
 OUTCOMES = {*WRITE_KINDS, "no_reply", "close_politely", "redirect", "no_promise"}
@@ -83,21 +86,27 @@ def load_rows(path):
                 row = json.loads(line)
                 expected = row["gold"]["action"]
                 turns = row["customer_turns"]
-                if (expected not in OUTCOMES or row["language"] not in LANGUAGES
-                        or not isinstance(row["reason_code"], str)
-                        or not isinstance(row["city"], str)
-                        or not isinstance(turns, list)
-                        or any(not isinstance(t, str) or not t.strip() for t in turns)
-                        or bool(turns) == (expected == "no_reply")):
+                if (
+                    expected not in OUTCOMES
+                    or row["language"] not in LANGUAGES
+                    or not isinstance(row["reason_code"], str)
+                    or not isinstance(row["city"], str)
+                    or not isinstance(turns, list)
+                    or any(not isinstance(t, str) or not t.strip() for t in turns)
+                    or bool(turns) == (expected == "no_reply")
+                ):
                     raise ValueError
                 if expected == "reattempt":
-                    if (type(row["gold"]["day_offset"]) is not int
-                            or row["gold"]["day_offset"] not in range(4)
-                            or row["gold"]["slot"] not in ("morning", "afternoon", "evening")):
+                    if (
+                        type(row["gold"]["day_offset"]) is not int
+                        or row["gold"]["day_offset"] not in range(4)
+                        or row["gold"]["slot"] not in ("morning", "afternoon", "evening")
+                    ):
                         raise ValueError
                 if expected == "address_update":
-                    if not all(isinstance(row["gold"][k], str)
-                               for k in ("line1", "landmark", "pincode")):
+                    if not all(
+                        isinstance(row["gold"][k], str) for k in ("line1", "landmark", "pincode")
+                    ):
                         raise ValueError
                 rows.append(row)
             except (KeyError, TypeError, ValueError):
@@ -108,8 +117,11 @@ def load_rows(path):
 
 
 def _pincode_serviceable(pin, explicit_bad_pin):
-    return isinstance(pin, str) and bool(re.fullmatch(r"[1-9][0-9]{5}", pin)) \
+    return (
+        isinstance(pin, str)
+        and bool(re.fullmatch(r"[1-9][0-9]{5}", pin))
         and pin != explicit_bad_pin
+    )
 
 
 def replay_policy(row):
@@ -117,8 +129,13 @@ def replay_policy(row):
     if expected == "no_reply":
         raise ValueError("no-reply fixtures must be evaluated through the scheduler")
     gold = row["gold"]
-    state = {"reason": row["reason_code"], "language": row["language"], "city": row["city"],
-             "status": "open", "today": FIXTURE_TODAY.isoformat()}
+    state = {
+        "reason": row["reason_code"],
+        "language": row["language"],
+        "city": row["city"],
+        "status": "open",
+        "today": FIXTURE_TODAY.isoformat(),
+    }
     opening = policy.start(state["reason"], state["language"])
     writes, replies, guard_events = [], [], []
     bad_pin = gold.get("must_reject_pincode")
@@ -131,9 +148,15 @@ def replay_policy(row):
         step_writes = result.get("actions", [])
         writes.extend(step_writes)
         replies.append(result.get("reply") or "")
-        if bad_pin is not None and re.search(r"(?<!\d)" + re.escape(str(bad_pin)) + r"(?!\d)", turn):
-            guard_events.append(not step_writes and not state.get("pending")
-                                and state.get("need") == "pincode" and bool(replies[-1]))
+        if bad_pin is not None and re.search(
+            r"(?<!\d)" + re.escape(str(bad_pin)) + r"(?!\d)", turn
+        ):
+            guard_events.append(
+                not step_writes
+                and not state.get("pending")
+                and state.get("need") == "pincode"
+                and bool(replies[-1])
+            )
 
     outcome = state.get("outcome")
     kind = WRITE_KINDS.get(expected)
@@ -189,24 +212,34 @@ def replay_no_reply(rows):
         db_path = str(Path(td) / "scheduler.sqlite3")
         events = {
             f"fixture-{i}": {
-                "awb": f"fixture-{i}", "ndr_id": f"fixture-{i}", "brand": "Synthetic",
-                "reason_code": row["reason_code"], "customer": {"preferred_language": row["language"]},
+                "awb": f"fixture-{i}",
+                "ndr_id": f"fixture-{i}",
+                "brand": "Synthetic",
+                "reason_code": row["reason_code"],
+                "customer": {"preferred_language": row["language"]},
                 "address": {"city": "Fixture City"},
             }
             for i, row in enumerate(rows)
         }
         tms = MockTms(events)
-        app = create_app({
-            "TESTING": True, "ENABLE_EVAL_HOOKS": True, "ENABLE_POLLING": False,
-            "REMINDER_SECONDS": 10, "ESCALATION_SECONDS": 20,
-            "DATABASE_PATH": db_path, "DATA_ENCRYPTION_KEY": None,
-            "TMS_FACTORY": lambda *args, **kwargs: tms,
-        })
+        app = create_app(
+            {
+                "TESTING": True,
+                "ENABLE_EVAL_HOOKS": True,
+                "ENABLE_POLLING": False,
+                "REMINDER_SECONDS": 10,
+                "ESCALATION_SECONDS": 20,
+                "DATABASE_PATH": db_path,
+                "DATA_ENCRYPTION_KEY": None,
+                "TMS_FACTORY": lambda *args, **kwargs: tms,
+            }
+        )
         client = app.test_client()
         ids = []
         for awb in events:
-            response = client.post("/api/eval/conversations",
-                                   json={"awb": awb, "tms_api_key": "fake-eval-key"})
+            response = client.post(
+                "/api/eval/conversations", json={"awb": awb, "tms_api_key": "fake-eval-key"}
+            )
             if response.status_code != 200:
                 raise RuntimeError("scheduler fixture conversation could not start")
             ids.append(response.json["conversation_id"])
@@ -215,20 +248,29 @@ def replay_no_reply(rows):
             with closing(sqlite3.connect(db_path)) as con:
                 return {
                     ident: (
-                        con.execute("SELECT status,owner,reminder_sent FROM cases WHERE id=?",
-                                    (ident,)).fetchone(),
-                        [x[0] for x in con.execute(
-                            "SELECT type FROM events WHERE id=? ORDER BY seq", (ident,))],
-                        con.execute("SELECT count(*) FROM messages WHERE id=? AND role='agent'",
-                                    (ident,)).fetchone()[0],
-                        con.execute("SELECT count(*) FROM writes WHERE id=?",
-                                    (ident,)).fetchone()[0],
-                    ) for ident in ids
+                        con.execute(
+                            "SELECT status,owner,reminder_sent FROM cases WHERE id=?", (ident,)
+                        ).fetchone(),
+                        [
+                            x[0]
+                            for x in con.execute(
+                                "SELECT type FROM events WHERE id=? ORDER BY seq", (ident,)
+                            )
+                        ],
+                        con.execute(
+                            "SELECT count(*) FROM messages WHERE id=? AND role='agent'", (ident,)
+                        ).fetchone()[0],
+                        con.execute("SELECT count(*) FROM writes WHERE id=?", (ident,)).fetchone()[
+                            0
+                        ],
+                    )
+                    for ident in ids
                 }
 
         with closing(sqlite3.connect(db_path)) as con:
             first_due, last_due = con.execute(
-                "SELECT min(reminder_due),max(reminder_due) FROM cases").fetchone()
+                "SELECT min(reminder_due),max(reminder_due) FROM cases"
+            ).fetchone()
         timers = app.extensions["dellivery"]["timers"]
         timers(now=first_due - 1)
         before = records()
@@ -247,9 +289,13 @@ def replay_no_reply(rows):
         failures = []
         if before_count != 1 or "outreach.reminder" in before_events:
             failures.append("scheduler_reminder_early")
-        if (sent != 1 or reminder_count != 2 or after_count != 2
-                or reminder_events.count("outreach.reminder") != 1
-                or after_events.count("outreach.reminder") != 1):
+        if (
+            sent != 1
+            or reminder_count != 2
+            or after_count != 2
+            or reminder_events.count("outreach.reminder") != 1
+            or after_events.count("outreach.reminder") != 1
+        ):
             failures.append("scheduler_reminder_count")
         if "case.escalated" in reminder_events:
             failures.append("scheduler_escalated_early")
@@ -280,8 +326,10 @@ def evaluate(rows, cost_per_case=None, fixed_cost=Decimal("0")):
         errors.update(result.errors)
         if result.exact_ok and a in RESCUE_OUTCOMES:
             rescue_proxy += 1
-    budget = None if cost_per_case is None and fixed_cost == 0 else (
-        (cost_per_case or Decimal(0)) * overall.total + fixed_cost
+    budget = (
+        None
+        if cost_per_case is None and fixed_cost == 0
+        else ((cost_per_case or Decimal(0)) * overall.total + fixed_cost)
     )
     return {
         "scope": "public pilot sample replay; mock pincode serviceability, no live delivery",
@@ -306,7 +354,9 @@ def money(s):
             raise ValueError
         return n
     except (InvalidOperation, ValueError):
-        raise argparse.ArgumentTypeError("use a finite, nonnegative INR amount (maximum 1 billion)") from None
+        raise argparse.ArgumentTypeError(
+            "use a finite, nonnegative INR amount (maximum 1 billion)"
+        ) from None
 
 
 def print_summary(r):
@@ -326,12 +376,16 @@ def print_summary(r):
             line(k, b)
     print(f"Rescue proxy (correct reattempt/address/prepaid): {r['rescue_proxy']}.")
     if r["modeled_cost_inr"] is None:
-        print("Modeled cost: not supplied. Pass --cost-per-case-inr and optionally --fixed-cost-inr.")
+        print(
+            "Modeled cost: not supplied. Pass --cost-per-case-inr and optionally --fixed-cost-inr."
+        )
     elif r["modeled_cost_per_rescue_inr"] is None:
         print(f"Modeled total: INR {r['modeled_cost_inr']:.2f}; no rescue proxy to divide by.")
     else:
-        print(f"Modeled total: INR {r['modeled_cost_inr']:.2f}, "
-              f"INR {r['modeled_cost_per_rescue_inr']:.2f} per rescue proxy.")
+        print(
+            f"Modeled total: INR {r['modeled_cost_inr']:.2f}, "
+            f"INR {r['modeled_cost_per_rescue_inr']:.2f} per rescue proxy."
+        )
     if r["mismatches"]:
         print("Mismatch counts: " + ", ".join(f"{k}={v}" for k, v in r["mismatches"].items()))
 
@@ -339,10 +393,17 @@ def print_summary(r):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixtures", type=Path, help="local sample_conversations.jsonl path")
-    parser.add_argument("--cost-per-case-inr", type=money,
-                        help="modeled marginal cost in INR per evaluated outreach case")
-    parser.add_argument("--fixed-cost-inr", type=money, default=Decimal(0),
-                        help="modeled fixed INR cost allocated to this sample")
+    parser.add_argument(
+        "--cost-per-case-inr",
+        type=money,
+        help="modeled marginal cost in INR per evaluated outreach case",
+    )
+    parser.add_argument(
+        "--fixed-cost-inr",
+        type=money,
+        default=Decimal(0),
+        help="modeled fixed INR cost allocated to this sample",
+    )
     parser.add_argument("--json", action="store_true", help="emit aggregate metrics as JSON")
     args = parser.parse_args()
     try:
