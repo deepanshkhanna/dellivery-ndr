@@ -93,7 +93,11 @@ SPECIFIC_RETURN=r"\b(?:(?:never ordered|did(?:n't| not) order)(?=\s*(?:[.!?,;]|$
 CORRECTION=r'\b(?:actually|nope|no|change|different|wrong|not|rather|instead|correction|incorrect|nahi|nahin|galat|badlo|badal|illa|illai|mattru)\b|नहीं|नही|गलत|बदल|बल्कि|தவறு|இல்லை|வேண்டாம்|மாற்று'
 CONDITIONAL=r'\b(?:only if|on condition that|provided that|as long as|depends on whether|agar.{0,45}toh)\b|केवल तभी|अगर.{0,45}तो|என்றால் மட்டும்'
 
+QUESTION_MARKS = "?¿？؟"
 def affirms(t):
+    # A hesitant/interrogative "yes?" is not an affirmative instruction.
+    if any(mark in t for mark in QUESTION_MARKS):
+        return False
     t=re.sub(r'[\s,.]+please[\s.!]*$', '', t)
     return bool(re.fullmatch(r'[\s.!?,।-]*'+YES+r'(?:[\s.!?,।-]+'+YES+r')*[\s.!?,।-]*',t))
 def denies(t):
@@ -111,12 +115,33 @@ SLOTS = (
     ('afternoon',r'\b(?:afternoon|noon|after lunch|dop[ae]h[ae]r|dopahar|dophar|dupehar|madhiyam|mathiyam)\b|दोपहर|மதியம்|பிற்பகல்'),
     ('evening',r'\b(?:evening|tonight|shaam|sham|maalai|saayangaalam|sayangalam|saayankaalam)\b|शाम|மாலை|சாயங்காலம்'),
 )
-PRE_NO=r"(?:\bnot\b|\bno\s+delivery\b|\b(?:can(?:not|'t)|won't)\s+(?:do|make)\b|\bnot\s+available\s+(?:on\s+)?|\bexcept\b|न कि|(?:except|not)\s+(?:on|in)(?:\s+the)?|(?:மட்டும்\s+அல்ல|தவிர))\s*$"
+PRE_NO=r"(?:\bnot\b|\bno\s+delivery\b|\b(?:can(?:not|'t)|won't)\s+(?:do|make)\b|\bnot\s+(?:do|make)\b|\bnot\s+available\s+(?:on\s+)?|\bexcept\b|न कि|(?:except|not)\s+(?:on|in)(?:\s+the)?|(?:மட்டும்\s+அல்ல|தவிர))\s*$"
 POST_NO=r"^\s*(?:[-–:,]\s*)?(?:nahi(?:n)?\b|mat\b|nah\b|is not okay\b|won't work\b|does(?:n't| not) work\b|नहीं|नही|मत|வேண்டாம்|இல்லை|முடியாது|venaam\b|venam\b|vendam\b)"
+# Reject forward-looking unavailability, not past context such as phone
+# unreachable or "ghar pe nahi tha" followed by a new time request.
+UNAVAILABLE = (
+    r"\b(?:can(?:not|'t)|won't|will not)\s+(?:be\s+(?:at\s+)?home|be\s+available|"
+    r"receive\s+(?:the\s+)?(?:parcel|package)|accept\s+(?:the\s+)?(?:parcel|delivery))\b"
+    r"|\b(?:isn't|is not|won't be)\s+possible\b"
+    r"|\bghar\s+(?:(?:pe|par)\s+)?(?:nahi(?:n)?|nahin)\s+(?:rah|mil|reh)\w*"
+    r"|घर(?:\s+पर)?\s+नहीं\s+(?:रह|मिल)|வீட்டில்\s+இருக்க\s+மாட்டேன்"
+    r"|வீட்டில்\s+இருக்க\s+முடியாது"
+)
+OTHER_REQUEST = (
+    r"\b(?:remind me|set (?:me )?(?:a |an )?(?:reminder|alarm)|wake me|"
+    r"book (?:me )?(?:an? |my )?(?:appointment|taxi|cab)|take my (?:medicine|medication|pills))\b"
+    r"|\b(?:yaad\s+di(?:la|laa)\w*|alarm\s+laga\w*)\b|याद दिला|अलार्म लगा|दवा की याद"
+    r"|நினைவூட்டு|அலாரம் வை"
+)
 def _negated(t,start,end):
     before=t[:start];after=t[end:]
     if re.search(r"(?:\bnot only|\bif not)\s*$",before):return False
-    return _has(PRE_NO,before) or _has(POST_NO,after)
+    if _has(PRE_NO,before) or _has(POST_NO,after):return True
+    # Scope full-clause availability to this mention; a later clause can
+    # still propose a new date or slot. In a genuinely mixed clause prefer
+    # clarification to choosing a cancelled value.
+    context=re.split(r'[.!?;,।]',before)[-1]+t[start:end]+re.split(r'[.!?;,।]',after)[0]
+    return _has(UNAVAILABLE,context)
 
 def _mentions(t, patterns):
     used=[];found=set();excluded=set()
@@ -261,11 +286,21 @@ def serviceability_rejected(state):
 def _summary(kind,p,l):
     if kind=='reattempt': return msg('confirm_slot',l,date=p['date'],slot=msg(p['slot'],l))
     return msg({'address':'confirm_address','rto':'confirm_return','payment_mode':'confirm_pay'}[kind],l,**p)
+ACTION_ALIASES={'payment_mode':'prepaid','address':'address_update','rto':'return','reattempt':'reschedule'}
+def _allowed_action(state,kind):
+    # Opt-out is a consent requirement, not a configurable rescue action.
+    if kind=='opt_out':return True
+    allow=state.get('allowed_actions')
+    if allow is None:return True
+    alias=ACTION_ALIASES.get(kind)
+    return isinstance(allow,(list,tuple,set,frozenset)) and (kind in allow or (alias is not None and alias in allow))
+
+def _action_blocked(s,l):
+    _reset(s);s.update(status='escalated',outcome='action_not_allowed')
+    return _reply(s,msg('handoff',l))
+
 def _pending(s,kind,p,l,check=None):
-    allow=s.get('allowed_actions')
-    if allow is not None and kind not in allow and {'payment_mode':'prepaid','address':'address_update','rto':'return','reattempt':'reschedule'}.get(kind) not in allow:
-        _reset(s);s.update(status='escalated',outcome='action_not_allowed')
-        return _reply(s,msg('handoff',l))
+    if not _allowed_action(s,kind):return _action_blocked(s,l)
     s['pending']={'kind':kind,'payload':p};s.update(status='awaiting',outcome='awaiting_confirmation')
     return _reply(s,_summary(kind,p,l),check=check)
 
@@ -296,7 +331,9 @@ def handle(state,text):
         _reset(s);s.update(status='awaiting',outcome='no_promise');return _reply(s,msg('no_promise',l))
     pending=s.get('pending')
     if pending and affirms(t):
-        p=dict(pending['payload']);k=pending['kind'];_reset(s)
+        p=dict(pending['payload']);k=pending['kind']
+        if not _allowed_action(s,k):return _action_blocked(s,l)
+        _reset(s)
         if k=='reattempt':
             dt=date.fromisoformat(p['date']);today=_today(s)
             if not today<=dt<=today+timedelta(days=3) or dt.weekday()==6:
@@ -313,13 +350,19 @@ def handle(state,text):
     def clarify(prompt='clarify'):
         _reset(s);s.update(status='awaiting',outcome='clarify')
         return _reply(s,msg(prompt,l))
-    if pending and denies(t):return clarify()
-    if _has(OFFTOPIC,t):
+    if pending and (denies(t) or (
+        any(mark in t for mark in QUESTION_MARKS)
+        and affirms(t.translate(dict.fromkeys(map(ord, QUESTION_MARKS))))
+    )):
+        return clarify()
+    if _has(OFFTOPIC,t) or _has(OTHER_REQUEST,t):
         # A later "yes" cannot apply an old proposal after a different question.
         _reset(s);s.update(status='awaiting',outcome='redirect');return _reply(s,msg('redirect',l))
 
     # Quoted examples are not directives. Apostrophes inside words stay intact.
     intent_t=re.sub(r'"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)\'[^\']+\'(?!\w)',' ',t)
+    # Chat emphasis around a negative word does not erase its scope.
+    intent_t=re.sub(r'(?<!\w)[*_]{1,3}(not|no|nahi|नहीं)[*_]{1,3}(?!\w)',r'\1',intent_t)
     dates_t=_ascii_digits(intent_t);today=_today(s)
     dates,neg_dates=day_mentions(dates_t,today);slots,neg_slots=slot_mentions(intent_t)
     has_schedule=bool(dates or neg_dates or slots or neg_slots)

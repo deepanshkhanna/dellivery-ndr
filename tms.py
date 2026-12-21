@@ -101,6 +101,11 @@ class TMSClient:
         self._attempts, self._timeout = max(1, attempts), timeout
         self._budget, self.background = float(budget), bool(background)
         self.before_attempt = before_attempt
+        self._operation_deadline = None
+
+    def limit_operation_until(self, deadline):
+        """Use an absolute deadline on the rate limiter's monotonic clock."""
+        self._operation_deadline = float(deadline)
 
     def _call(self, path, payload=None, key=None):
         h = {"Authorization": "Bearer " + self._key, "Accept": "application/json"}
@@ -111,6 +116,8 @@ class TMSClient:
             h.update({"Content-Type": "application/json", "Idempotency-Key": key})
             body, method = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode(), "POST"
         deadline = self._limit.clock() + self._budget
+        if self._operation_deadline is not None:
+            deadline = min(deadline,self._operation_deadline)
         for i in range(self._attempts):
             self._limit.acquire(self._scope, deadline=deadline, background=self.background)
             guard = self.before_attempt

@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from cryptography.fernet import Fernet
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, g, has_request_context, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 import conversation as policy
@@ -64,6 +64,7 @@ def create_app(config=None):
         TMS_API_KEY=os.getenv("TMS_API_KEY"),
         TMS_BASE_URL=os.getenv("TMS_BASE_URL"),
         MAX_CONTENT_LENGTH=12288,
+        INTERACTIVE_TMS_BUDGET_SECONDS=float(os.getenv("INTERACTIVE_TMS_BUDGET_SECONDS","20")),
         REMINDER_SECONDS=int(os.getenv("REMINDER_SECONDS", "1800")),
         ESCALATION_SECONDS=int(os.getenv("ESCALATION_SECONDS", "3600")),
         POLL_SECONDS=int(os.getenv("POLL_SECONDS", "90")),
@@ -72,6 +73,9 @@ def create_app(config=None):
         TODAY_IST=lambda: datetime.now(ZoneInfo("Asia/Kolkata")).date(),
     )
     app.config.update(config or {})
+    foreground_budget = float(app.config["INTERACTIVE_TMS_BUDGET_SECONDS"])
+    if not 1 <= foreground_budget <= 60:
+        raise RuntimeError("INTERACTIVE_TMS_BUDGET_SECONDS must be between 1 and 60")
     intent_mode = str(app.config["INTENT_MODEL_MODE"]).strip().lower()
     if intent_mode not in {"off", "shadow", "clarify"}:
         raise RuntimeError("INTENT_MODEL_MODE must be off, shadow, or clarify")
@@ -84,8 +88,23 @@ def create_app(config=None):
     dbpath.parent.mkdir(parents=True, exist_ok=True)
     # Fixed stripes bound memory and serialize each conversation in this process.
     locks = [threading.RLock() for _ in range(128)]
+    @app.before_request
+    def request_budget():
+        if request.path.startswith("/api/"):
+            g.tms_deadline=time.monotonic()+foreground_budget
+
+    @contextmanager
     def lock(identifier):
-        return locks[int(digest(identifier)[:8], 16) % len(locks)]
+        mutex=locks[int(digest(identifier)[:8], 16) % len(locks)]
+        deadline=getattr(g,"tms_deadline",None) if has_request_context() else None
+        if deadline is None:
+            mutex.acquire()
+        elif not mutex.acquire(timeout=max(0,deadline-time.monotonic())):
+            raise TmsError(transient=True,reason="case busy")
+        try:
+            yield
+        finally:
+            mutex.release()
 
     @contextmanager
     def db():
@@ -186,6 +205,10 @@ def create_app(config=None):
         client=app.config["TMS_FACTORY"](key, base_url=app.config["TMS_BASE_URL"])
         if isinstance(client,TMSClient):
             client.background=background
+            if has_request_context() and not background:
+                deadline=getattr(g,"tms_deadline",None)
+                if deadline is not None:
+                    client.limit_operation_until(deadline-0.5)
         return client
 
     def read_case(identifier, by="id"):
@@ -198,7 +221,7 @@ def create_app(config=None):
 
     def require_ops():
         key = app.config["OPS_TOKEN"]
-        if key and not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {key}"):
+        if key and not hmac.compare_digest(request.headers.get("Authorization", "").encode("utf-8"), f"Bearer {key}".encode("utf-8")):
             abort(401)
 
     def require_eval():
@@ -206,7 +229,21 @@ def create_app(config=None):
             abort(404)
 
     def payload():
-        result = request.get_json()
+        if not request.is_json:
+            abort(415,"A JSON request body is required.")
+        def unique(pairs):
+            obj={}
+            for key,value in pairs:
+                if key in obj:
+                    raise ValueError("duplicate field")
+                obj[key]=value
+            return obj
+        def nonfinite(value):
+            raise ValueError("non-finite number")
+        try:
+            result=json.loads(request.get_data(cache=False),object_pairs_hook=unique,parse_constant=nonfinite)
+        except (ValueError,RecursionError):
+            abort(400,"Invalid JSON body.")
         if not isinstance(result, dict):
             abort(400)
         return result
@@ -550,7 +587,7 @@ def create_app(config=None):
         # The live handler normally stages immediately after acquiring the case
         # lock. After a grace period, recover any STOP receipt that survived a
         # restart before that transaction. Only the original AWB is eligible.
-        cutoff = datetime.fromtimestamp(now-15, timezone.utc).isoformat(timespec="milliseconds")
+        cutoff = (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=now-15)).isoformat(timespec="milliseconds")
         with db() as con:
             ids = [r["id"] for r in con.execute(
                 "SELECT id FROM consent_requests WHERE acknowledged=0 AND staged_turn IS NULL "
@@ -617,7 +654,7 @@ def create_app(config=None):
     app.extensions["dellivery"] = {"timers":timers,"sync":sync,"replay_due":replay_due}
     @app.errorhandler(TmsError)
     def upstream(_error):
-        return jsonify(error="TMS couldn't confirm the operation; please retry."), 503
+        return jsonify(error="TMS couldn't confirm the operation; please retry."), 503, {"Retry-After":"2"}
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -702,7 +739,7 @@ def create_app(config=None):
             query+=" AND (lower(awb) LIKE ? OR lower(brand) LIKE ?)"; vals.extend(["%"+q.lower()+"%"]*2)
         with db() as con:
             limit=min(500,max(1,request.args.get("limit",100,type=int)))
-            offset=max(0,request.args.get("offset",0,type=int))
+            offset=min(1_000_000,max(0,request.args.get("offset",0,type=int)))
             total=con.execute("SELECT COUNT(*) FROM ("+query+")",vals).fetchone()[0]
             rows=list(con.execute(query+" ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?",[*vals,limit,offset]))
         return jsonify(cases=[serialize_case(r) for r in rows],total=total,has_more=offset+len(rows)<total)

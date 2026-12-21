@@ -133,3 +133,7 @@ Create a **new public repository after the brief unlock**. Publish only a review
 ### Sandbox throughput and deployment limits
 
 Cold import checks each shipment for an existing opt-out before opening chat. At 30 requests/minute, an entirely new 2,000-case tenant takes at least roughly 68 minutes including 40 pages, even before retries. The 30-minute outreach target is a production goal, not a sandbox claim. For production, ask the TMS team for a consent-bearing delta feed or a batch opt-out lookup; serve fresh cases ahead of replaying old ones. The app authenticates the ops API but does not implement enterprise SSO/RBAC; keep the eval hooks disabled outside the isolated pilot. Rotate pilot access and purge sandbox transcripts after judging.
+
+## Backend verification gates
+
+See [API contract](docs/api.md), [production research and decisions](docs/backend-research.md), and [accuracy, fallback, security and latency gates](docs/quality-gates.md). Run `python -m scripts.bench_backend --help` for the local synthetic benchmark. Do not present in-process benchmark latencies as hosted or TMS-service measurements. The interactive backend has a shared elapsed-time budget (`INTERACTIVE_TMS_BUDGET_SECONDS`, default 20); if it cannot acknowledge an operation in time, it returns an error and reconciles only durable, still-authorized writes using the same key.
