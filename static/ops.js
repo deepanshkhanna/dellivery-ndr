@@ -1,6 +1,9 @@
 "use strict";
 (() => {
-  const { $, node, label, pill, time, renderMessages, banner, api } = Desk;
+  const {
+    $, node, label, pill, time, renderMessages, banner, api,
+    reduceMotion, progressTrack, skeletonHandoff,
+  } = Desk;
   const statuses = [
     "open",
     "awaiting",
@@ -44,16 +47,18 @@
   const progress = new WeakMap();
   const metricValues = new WeakMap();
   const metricMotion = new WeakMap();
-  const reduceMotion = () =>
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  function queueLoading(on) {
+  const queueHandoff = skeletonHandoff();
+  const caseHandoff = skeletonHandoff();
+  function queueLoading(on, incoming = false) {
     const queue = $("queue-list").closest(".queue");
     queue.toggleAttribute("data-queue-loading", on);
     queue.setAttribute("aria-busy", String(on));
     $("queue-skeleton").hidden = !on;
     $("queue-list").hidden = on;
+    if (on) queueHandoff.begin($("queue-skeleton"));
+    else if (!incoming) queueHandoff.cancel();
   }
-  function caseLoading(on) {
+  function caseLoading(on, incoming = false) {
     const detail = $("detail");
     detail.toggleAttribute("data-case-loading", on);
     detail.setAttribute("aria-busy", String(on));
@@ -63,8 +68,10 @@
       detail.setAttribute("aria-label", "Loading shipment");
       $("blank").hidden = true;
       $("case-pane").hidden = true;
+      caseHandoff.begin($("case-skeleton"));
     } else {
       detail.removeAttribute("aria-label");
+      if (!incoming) caseHandoff.cancel();
     }
   }
   function beginProgress(button, copy) {
@@ -81,9 +88,7 @@
     button.setAttribute("aria-busy", "true");
     button.disabled = true;
     const visual = node("span", null, "button-progress");
-    const mark = node("span", null, "progress-mark");
-    mark.setAttribute("aria-hidden", "true");
-    visual.append(mark, node("span", copy, "progress-label"));
+    visual.append(node("span", copy, "progress-label"), progressTrack());
     button.replaceChildren(visual);
     return () => {
       if (progress.get(button) === before) endProgress(button);
@@ -100,6 +105,23 @@
     button.disabled = before.disabled;
     button.replaceChildren(...before.contents);
   }
+  // Integer columns align on their units digit and fractions on the decimal
+  // point, so grouping separators, the percent sign and time units never roll.
+  function metricColumns(text) {
+    const items = Array.from(text, (glyph) => ({ glyph }));
+    const point = items.findIndex(({ glyph }) => glyph === ".");
+    let place = 0;
+    for (let i = (point < 0 ? items.length : point) - 1; i >= 0; i--) {
+      if (/^\d$/.test(items[i].glyph)) items[i].place = place++;
+    }
+    place = -1;
+    if (point >= 0) {
+      for (let i = point + 1; i < items.length; i++) {
+        if (/^\d$/.test(items[i].glyph)) items[i].place = place--;
+      }
+    }
+    return items;
+  }
   function metric(id, raw, formatted) {
     const value =
       raw === null ||
@@ -108,67 +130,112 @@
       !Number.isFinite(Number(raw))
         ? null
         : Number(raw);
-    const el = $(id),
-      last = metricValues.get(el);
-    if (last?.value === value && last.formatted === formatted) return;
-    const oldMotion = metricMotion.get(el);
-    if (oldMotion) {
-      oldMotion.previous.remove();
-      oldMotion.incoming.cancel();
-      oldMotion.outgoing.cancel();
-      metricMotion.delete(el);
-    }
-    metricValues.set(el, { value, formatted });
-    el.textContent = formatted;
-    if (
-      last?.value == null ||
-      value == null ||
-      last.value === value ||
-      last.formatted === formatted ||
-      reduceMotion() ||
-      typeof el.animate !== "function"
-    )
+    const el = $(id), last = metricValues.get(el);
+    if (last?.formatted === formatted) {
+      metricValues.set(el, { ...last, value });
       return;
-    const previous = node("span", last.formatted, "metric-roll");
-    previous.setAttribute("aria-hidden", "true");
-    el.after(previous);
-    const direction = value > last.value ? 1 : -1;
-    const timing = { duration: 260, easing: "cubic-bezier(0.2, 0.7, 0.25, 1)" };
-    const incoming = el.animate(
-      [
-        { transform: "translateY(" + 92 * direction + "%)", opacity: 0.25 },
-        { transform: "translateY(0)", opacity: 1 },
-      ],
-      timing,
-    );
-    const outgoing = previous.animate(
-      [
-        { transform: "translateY(0)", opacity: 0.85 },
-        { transform: "translateY(" + -94 * direction + "%)", opacity: 0 },
-      ],
-      timing,
-    );
-    const running = { previous, incoming, outgoing };
-    metricMotion.set(el, running);
-    function done() {
-      previous.remove();
-      if (metricMotion.get(el) === running) metricMotion.delete(el);
     }
-    outgoing.finished.then(done, done);
+    metricMotion.get(el)?.();
+    let output = last?.output;
+    if (!output) {
+      output = node("span", null, "metric-reading");
+      output.setAttribute("aria-hidden", "true");
+      el.classList.add("sr");
+      el.after(output);
+    }
+    metricValues.set(el, { value, formatted, output });
+    el.textContent = formatted;
+    output.replaceChildren();
+    const rolls =
+      last?.value != null && value != null && last.value !== value &&
+      !reduceMotion() && typeof el.animate === "function";
+    const from = new Map(
+      rolls ? metricColumns(last.formatted)
+        .filter(({ place }) => place !== undefined)
+        .map(({ place, glyph }) => [place, glyph]) : [],
+    );
+    const direction = value > last?.value ? 1 : -1;
+    const running = [], changed = [];
+    for (const { glyph, place } of metricColumns(formatted)) {
+      if (place === undefined) {
+        output.append(node("span", glyph, "metric-static"));
+        continue;
+      }
+      const slot = node("span", null, "metric-digit");
+      const front = node("span", glyph, "metric-digit-now");
+      slot.dataset.place = String(place);
+      output.append(slot);
+      slot.append(front);
+      const before = from.get(place);
+      if (!rolls || glyph === before) continue;
+      slot.dataset.rolling = "true";
+      const back = node("span", before ?? "", "metric-digit-before");
+      slot.append(back);
+      const timing = {
+        duration: 365,
+        delay: Math.min(Math.abs(place) * 24, 72),
+        easing: "cubic-bezier(.22,.65,.3,1)",
+        fill: "both",
+      };
+      running.push(
+        front.animate(
+          [{ transform: `translateY(${102 * direction}%)` }, { transform: "translateY(0)" }],
+          timing,
+        ),
+        back.animate(
+          [{ transform: "translateY(0)" }, { transform: `translateY(${-102 * direction}%)` }],
+          timing,
+        ),
+      );
+      changed.push([slot, back]);
+    }
+    if (!running.length) return;
+    const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    function onPreference(event) {
+      if (event.matches) done();
+    }
+    function done() {
+      if (metricMotion.get(el) !== done) return;
+      metricMotion.delete(el);
+      preference?.removeEventListener?.("change", onPreference);
+      for (const [slot, back] of changed) {
+        back.remove();
+        delete slot.dataset.rolling;
+      }
+      for (const animation of running) animation.cancel();
+    }
+    metricMotion.set(el, done);
+    preference?.addEventListener?.("change", onPreference);
+    Promise.allSettled(running.map((animation) => animation.finished)).then(done);
   }
   function showFilters(open, returnFocus = false) {
     const trigger = $("more-filters-trigger"),
-      panel = $("more-filters-panel");
+      panel = $("more-filters-panel"),
+      wrapper = $("more-filters");
     trigger.setAttribute("aria-expanded", String(open));
+    panel.removeAttribute("data-filter-reveal");
     panel.hidden = !open;
     if (open) {
       const anchor = trigger.getBoundingClientRect();
       const below = window.innerHeight - anchor.bottom;
       const above = anchor.top;
-      $("more-filters").dataset.placement =
+      wrapper.dataset.placement =
         below < panel.getBoundingClientRect().height + 12 && above > below
           ? "top"
           : "bottom";
+      if (!reduceMotion()) {
+        const box = panel.getBoundingClientRect();
+        const x = anchor.left + anchor.width / 2 - box.left;
+        const y = anchor.top + anchor.height / 2 - box.top;
+        const radius = Math.ceil(Math.hypot(
+          Math.max(Math.abs(x), Math.abs(box.width - x)),
+          Math.max(Math.abs(y), Math.abs(box.height - y)),
+        )) + 1;
+        panel.style.setProperty("--filter-origin-x", x + "px");
+        panel.style.setProperty("--filter-origin-y", y + "px");
+        panel.style.setProperty("--filter-radius", radius + "px");
+        panel.setAttribute("data-filter-reveal", "");
+      }
     } else if (returnFocus) trigger.focus();
   }
   function key(v) {
@@ -311,10 +378,10 @@
       if (human(c)) auxiliary.append(node("span", "Desk owned", "row-owner"));
       if (c.language)
         auxiliary.append(node("span", label(c.language), "row-language"));
-      top.append(node("strong", c.awb || "Shipment"), pill(c.status));
+      top.append(node("strong", c.reason ? label(c.reason) : "Shipment exception"), pill(c.status));
       const mid = node("div", null, "row-mid");
       mid.append(
-        node("span", [c.brand, label(c.reason)].filter(Boolean).join(" · ")),
+        node("span", [c.awb || "Shipment", c.brand].filter(Boolean).join(" · ")),
         node("time", time(c.updated_at || c.created_at)),
       );
       b.append(top, mid, auxiliary);
@@ -484,7 +551,7 @@
     return write;
   }
   function renderCase(c) {
-    caseLoading(false);
+    caseLoading(false, true);
     active = c;
     $("blank").hidden = true;
     $("case-pane").hidden = false;
@@ -509,10 +576,14 @@
           ? "Conversation closed"
           : human(c)
             ? "Desk agent has control"
-            : "Recovery agent has control";
+            : c.status === "escalated"
+              ? "Desk review needed"
+              : "Recovery agent has control";
     $("takeover").hidden = ended(c);
     if (!progress.has($("takeover")))
-      $("takeover").textContent = human(c) ? "Return to agent" : "Take over";
+      $("takeover").textContent = human(c)
+        ? c.status === "escalated" ? "Release desk control" : "Return to agent"
+        : "Take over";
     $("takeover").disabled = acting || (human(c) && reviewHeld);
     $("takeover").title =
       human(c) && reviewHeld
@@ -560,6 +631,7 @@
         }
       } catch {}
     }
+    caseHandoff.finish($("case-pane"));
   }
   function clearReview() {
     ++reviewId;
@@ -669,8 +741,9 @@
       }
       if (seq !== refreshId) return;
       needsAuth = false;
+      const firstQueue = !queueLoaded;
       queueLoaded = true;
-      queueLoading(false);
+      queueLoading(false, firstQueue);
       health(true);
       if ($("auth").open) $("auth").close();
       $("lock-desk").hidden = !token;
@@ -696,6 +769,7 @@
         blank();
       }
       renderList();
+      if (firstQueue) queueHandoff.finish($("queue-list"));
       await loadDetail(selected);
       if (seq !== refreshId) return;
       $("updated").textContent =
@@ -961,7 +1035,8 @@
   $("takeover").addEventListener("click", () => {
     if (!active || ended(active) || (human(active) && reviewHeld)) return;
     const id = selected,
-      was = human(active);
+      was = human(active),
+      stillEscalated = active.status === "escalated";
     action($("takeover"), was ? "Releasing…" : "Taking over…", async () => {
       await get("/api/ops/cases/" + key(id) + "/takeover", {
         method: "POST",
@@ -970,7 +1045,9 @@
       banner(
         $("notice"),
         was
-          ? "Released from desk control. Check the case status for next steps."
+          ? stillEscalated
+            ? "Desk control released. This escalation still needs desk review."
+            : "Released from desk control. Check the case status for next steps."
           : "You now control this conversation.",
       );
     });

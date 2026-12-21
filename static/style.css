@@ -260,13 +260,16 @@ button svg, .search svg, .ui-icon {
 .score { min-inline-size: 0; padding: 10px 14px; }
 .score:not(:first-child) { border-inline-start: 1px solid var(--line); }
 .score-kicker { display: block; font-size: 10px; margin-block-end: 2px; }
-.score strong { display: block; font-size: clamp(21px, 2.6vw, 29px); line-height: 1.12; letter-spacing: -0.045em; font-weight: 710; font-variant-numeric: tabular-nums; }
+.score strong, .metric-reading { display: block; font-size: clamp(21px, 2.6vw, 29px); line-height: 1.12; letter-spacing: -0.045em; font-weight: 710; font-variant-numeric: tabular-nums; }
 .score p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
 .score p span { font-size: 11px; }
 .score.standout { background: var(--surface-muted); }
 .metric-window { position: relative; display: inline-grid; max-inline-size: 100%; overflow: hidden; vertical-align: bottom; }
 .metric-value { display: block; min-inline-size: 0; font-variant-numeric: tabular-nums; }
-.metric-roll { position: absolute; inset: 0 0 auto; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.metric-reading { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.metric-digit { display: inline-grid; position: relative; overflow: hidden; vertical-align: bottom; }
+.metric-digit-now, .metric-digit-before { display: block; text-align: center; }
+.metric-digit-before { position: absolute; inset: 0; pointer-events: none; user-select: none; }
 .columns { display: grid; grid-template-columns: minmax(265px, .72fr) minmax(0, 2fr); gap: var(--space); align-items: start; }
 .card { min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
 .card-head, .detail-top { padding: 15px 16px 13px; gap: 12px; justify-content: space-between; }
@@ -313,17 +316,12 @@ button svg, .search svg, .ui-icon {
   border-radius: 9px;
   background: var(--surface);
   box-shadow: 0 7px 22px rgb(15 23 42 / 12%);
-  --filter-enter: -4px;
-  transform-origin: top left;
+  transform-origin: var(--filter-origin-x, 0px) var(--filter-origin-y, 0px);
 }
 .extra-filters[data-placement="top"] .filter-popover {
   inset-block-start: auto;
   inset-block-end: calc(100% + 4px);
-  --filter-enter: 4px;
-  transform-origin: bottom left;
 }
-[dir="rtl"] .filter-popover { transform-origin: top right; }
-[dir="rtl"] .extra-filters[data-placement="top"] .filter-popover { transform-origin: bottom right; }
 .queue-list { max-block-size: min(63vh, 620px); min-block-size: 160px; overflow-y: auto; overscroll-behavior: contain; }
 .row { position: relative; display: block; inline-size: 100%; min-block-size: 61px; padding: 10px 16px; border: 0; border-block-end: 1px solid var(--line); background: var(--surface); color: var(--ink); text-align: start; }
 .row:last-child { border-block-end: 0; }
@@ -476,10 +474,41 @@ dialog input { display: block; inline-size: 100%; min-block-size: 38px; margin-b
 .theme-toggle:disabled { color: var(--muted); background: var(--locked-bg); }
 .row:active, .view-button:active:not(:disabled) { background: var(--accent-bg); }
 .button { min-inline-size: var(--button-min, 0px); }
-.button[data-progress="true"] { cursor: progress; min-inline-size: min(100%, max(var(--progress-base-width, 0px), var(--button-min, 0px))); }
-.button-progress { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.progress-mark { display: inline-block; flex: none; inline-size: 7px; block-size: 7px; border-radius: 100%; background: currentColor; }
+.button[data-progress="true"], .send[data-progress="true"] {
+  cursor: progress;
+  border-radius: 22px;
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+  background: var(--accent-bg);
+}
+.button[data-progress="true"] {
+  min-inline-size: min(100%, max(var(--progress-base-width, 0px), var(--button-min, 0px)));
+  padding-block: 4px;
+}
+.button-progress { display: grid; justify-items: center; inline-size: 100%; gap: 3px; line-height: 1.12; }
 .progress-label { overflow-wrap: anywhere; }
+.progress-track {
+  display: block;
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 21px;
+  max-inline-size: 86px;
+  block-size: 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--accent-line);
+}
+.progress-slug {
+  display: block;
+  inline-size: 42%;
+  block-size: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform: translateX(70%);
+}
+.send .progress-track { display: none; }
+.send[data-progress="true"] .progress-track { display: block; inline-size: 23px; }
+.send[data-progress="true"] svg { display: none; }
 #sync { --button-min: 130px; }
 #takeover { --button-min: 90px; }
 #reply-send { --button-min: 87px; }
@@ -519,26 +548,51 @@ dialog input { display: block; inline-size: 100%; min-block-size: 38px; margin-b
 .loading-line.medium, .loading-line[data-size="medium"] { --skeleton-width: 63%; }
 .loading-line.long, .loading-line[data-size="long"] { --skeleton-width: 89%; }
 .chat-empty .case-loading-skeleton { min-block-size: 0; padding: 8px 0 3px; border: 0; }
+.skeleton-handoff { position: relative; }
+.skeleton-handoff > .skeleton-ghost {
+  display: grid;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+  block-size: var(--skeleton-height, 100%);
+  max-block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: var(--surface);
+  border: 0;
+}
+.customer-msg > .skeleton-ghost {
+  inset-inline: 15px;
+  inset-block-start: 11px;
+  max-block-size: calc(100% - 22px);
+  padding: 9px 0;
+  background: var(--surface-muted);
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .row, .view-button { transition: transform 110ms ease-out; }
   .row:active, .view-button:active:not(:disabled) { transform: translateY(1px) scale(.994); }
-  [data-progress="true"] .progress-mark {
-    inline-size: 13px;
-    block-size: 13px;
-    border: 2px solid currentColor;
-    border-inline-end-color: transparent;
-    background: transparent;
-    animation: progress-turn 800ms linear infinite;
+  .button, .send {
+    transition: border-radius 220ms ease, background-color 220ms ease, border-color 220ms ease, color 150ms ease;
   }
-  .filter-popover:not([hidden]) { animation: filter-popover-in 130ms ease-out both; }
+  [data-progress="true"] .progress-slug {
+    animation: progress-sweep 1.05s cubic-bezier(.45,.08,.52,.94) infinite;
+  }
+  .filter-popover[data-filter-reveal]:not([hidden]) {
+    animation: filter-popover-reveal 280ms cubic-bezier(.16,.72,.24,1) both;
+  }
 
-  @keyframes progress-turn {
-    to { rotate: 1turn; }
+  @keyframes progress-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(245%); }
   }
-  @keyframes filter-popover-in {
-    from { opacity: 0; transform: translateY(var(--filter-enter, -4px)) scale(.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+  @keyframes filter-popover-reveal {
+    from { opacity: 0; clip-path: circle(0 at var(--filter-origin-x) var(--filter-origin-y)); }
+    24% { opacity: .86; }
+    to { opacity: 1; clip-path: circle(var(--filter-radius) at var(--filter-origin-x) var(--filter-origin-y)); }
   }
   .loading-line::after {
     content: "";

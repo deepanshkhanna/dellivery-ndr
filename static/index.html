@@ -10,6 +10,7 @@
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/font.css" />
+    <link rel="stylesheet" href="/static/workspace.css" />
     <script defer src="/static/common.js"></script>
     <script defer src="/static/ops.js"></script>
   </head>
@@ -67,6 +68,7 @@
       <div id="notice" role="status" hidden></div>
       <section class="scoreboard" aria-label="Recovery metrics">
         <article class="score">
+          <span class="score-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 11.5 5 15l4-1h7a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3m4 0h6"/></svg></span>
           <span class="score-kicker">Outreach</span
           ><span class="metric-window"
             ><strong id="m-contacted" class="metric-value">—</strong></span
@@ -74,6 +76,7 @@
           <p>Contacted</p>
         </article>
         <article class="score">
+          <span class="score-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8l3 3v13H5V4h3m4 0v4h7m-10 6 2 2 4-4"/></svg></span>
           <span class="score-kicker">Case status</span
           ><span class="metric-window"
             ><strong id="m-resolved" class="metric-value">—</strong></span
@@ -81,6 +84,7 @@
           <p>Resolved</p>
         </article>
         <article class="score standout">
+          <span class="score-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h14m-4-4 4 4-4 4m6 4H6m4-4-4 4 4 4"/></svg></span>
           <span class="score-kicker">Write-backs</span
           ><span class="metric-window"
             ><strong id="m-rescued" class="metric-value">—</strong></span
@@ -88,6 +92,7 @@
           <p>TMS recovery actions <span id="m-rescued-count"></span></p>
         </article>
         <article class="score">
+          <span class="score-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3 2"/></svg></span>
           <span class="score-kicker">Case timing</span
           ><span class="metric-window"
             ><strong id="m-time" class="metric-value">—</strong></span
@@ -403,6 +408,29 @@
                 id="case-sidebar"
                 aria-labelledby="case-details-title"
               >
+                <section
+                  class="write-state"
+                  id="write-state"
+                  data-state="none"
+                  aria-labelledby="write-state-title"
+                >
+                  <h3 id="write-state-title">Transport write-back</h3>
+                  <p id="write-state-label" class="write-state-label">
+                    No write recorded
+                  </p>
+                  <p id="write-state-detail" class="muted">
+                    A case outcome is not proof of delivery.
+                  </p>
+                </section>
+                <section class="review-block">
+                  <button type="button" id="tms-review" class="button small">
+                    Check transport status
+                  </button>
+                  <p class="muted">
+                    Read-only. This does not retry or change a shipment.
+                  </p>
+                  <div id="tms-review-result" role="status" hidden></div>
+                </section>
                 <section class="case-meta">
                   <h3 id="case-details-title">Shipment details</h3>
                   <dl class="key-values">
@@ -427,29 +455,6 @@
                       <dd id="case-opened">—</dd>
                     </div>
                   </dl>
-                </section>
-                <section
-                  class="write-state"
-                  id="write-state"
-                  data-state="none"
-                  aria-labelledby="write-state-title"
-                >
-                  <h3 id="write-state-title">Transport write-back</h3>
-                  <p id="write-state-label" class="write-state-label">
-                    No write recorded
-                  </p>
-                  <p id="write-state-detail" class="muted">
-                    A case outcome is not proof of delivery.
-                  </p>
-                </section>
-                <section class="review-block">
-                  <button type="button" id="tms-review" class="button small">
-                    Check transport status
-                  </button>
-                  <p class="muted">
-                    Read-only. This does not retry or change a shipment.
-                  </p>
-                  <div id="tms-review-result" role="status" hidden></div>
                 </section>
                 <section
                   class="case-activity"

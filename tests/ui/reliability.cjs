@@ -81,7 +81,10 @@ async function open(shellPath, {
   const w = dom.window;
   const animateCalls = [], themeTransitions = [];
   w.Element.prototype.animate = function () {
-    animateCalls.push(this.id || this.className);
+    const metric = this.classList.contains("metric-digit-now")
+      ? this.closest(".metric-window")?.querySelector(".metric-value")?.id
+      : null;
+    animateCalls.push(metric || this.id || this.className);
     return { finished: Promise.resolve(), cancel() {} };
   };
   w.document.startViewTransition = (update) => {
@@ -253,11 +256,16 @@ async function verifyFiltersAndPending(desk) {
   const trigger = $("more-filters-trigger"), panel = $("more-filters-panel");
   assert.equal(trigger.getAttribute("aria-controls"), panel.id);
   assert.ok(panel.hidden && trigger.getAttribute("aria-expanded") === "false");
-  trigger.getBoundingClientRect = () => ({ top: 600, bottom: desk.w.innerHeight - 4 });
-  panel.getBoundingClientRect = () => ({ height: 160 });
+  trigger.getBoundingClientRect = () => ({
+    top: 720, bottom: desk.w.innerHeight - 4, left: 20, width: 100, height: 44,
+  });
+  panel.getBoundingClientRect = () => ({ left: 8, top: 557, width: 240, height: 160 });
   trigger.click();
   assert.ok(!panel.hidden && trigger.getAttribute("aria-expanded") === "true");
   assert.equal($("more-filters").dataset.placement, "top", "motion origin above a low anchor");
+  assert.equal(panel.style.getPropertyValue("--filter-origin-x"), "62px");
+  assert.equal(panel.style.getPropertyValue("--filter-origin-y"), "185px");
+  assert.ok(panel.hasAttribute("data-filter-reveal"), "placed panel has its own physical origin");
   const language = $("language-filter");
   language.value = "ta";
   language.dispatchEvent(new desk.w.Event("change", { bubbles: true }));
@@ -267,9 +275,12 @@ async function verifyFiltersAndPending(desk) {
   language.dispatchEvent(new desk.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   assert.ok(panel.hidden && trigger.getAttribute("aria-expanded") === "false");
   assert.equal(desk.d.activeElement, trigger, "Escape restores keyboard focus");
-  trigger.getBoundingClientRect = () => ({ top: 40, bottom: 60 });
+  trigger.getBoundingClientRect = () => ({ top: 40, bottom: 60, left: 20, width: 100, height: 20 });
+  panel.getBoundingClientRect = () => ({ left: 8, top: 64, width: 240, height: 160 });
   trigger.click();
   assert.equal($("more-filters").dataset.placement, "bottom", "origin below when space permits");
+  assert.equal(panel.style.getPropertyValue("--filter-origin-y"), "-14px");
+  assert.ok(panel.hasAttribute("data-filter-reveal"));
   assert.equal(language.value, "ta", "disclosure does not reset the live filter");
   language.value = "";
   language.dispatchEvent(new desk.w.Event("change", { bubbles: true }));
@@ -318,10 +329,15 @@ async function verifyFiltersAndPending(desk) {
   assert.ok(sync.disabled && sync.getAttribute("aria-busy") === "true");
   assert.match(sync.textContent.trim(), /syncing/i);
   assert.notEqual(sync.textContent.trim(), label);
+  const rail = sync.querySelector(".progress-track");
+  assert.ok(rail?.querySelector(".progress-slug"));
+  assert.equal(rail.getAttribute("aria-hidden"), "true");
+  assert.equal(sync.dataset.progress, "true");
   accepted.release();
   await accepted.delivered;
   await until(() => !sync.disabled && /queued/i.test($("notice").textContent), "queue acknowledgment");
   assert.equal(sync.getAttribute("aria-busy"), null);
+  assert.equal(sync.querySelector(".progress-track"), null);
   assert.equal(sync.textContent.trim(), label);
   assert.doesNotMatch($("notice").textContent, /complete|finished/i);
   assert.deepEqual(desk.animateCalls, [], "unchanged and first-observed metrics do not roll");
@@ -351,8 +367,15 @@ async function demonstrate() {
   assert.equal(reschedule.d.documentElement.lang, "hi-Latn");
   assert.ok(c("cust-input").labels.length);
   assert.ok(c("cust-send").getAttribute("aria-label"));
+  const sending = pauseNext(reschedule, (url, opts) => url === path && opts.method === "POST");
   c("cust-input").value = "aaj shaam ko deliver karo";
   reschedule.submit("cust-form");
+  await until(sending.reached, "composer POST pending");
+  assert.equal(c("cust-send").dataset.progress, "true");
+  assert.equal(c("cust-send").getAttribute("aria-busy"), "true");
+  assert.ok(c("cust-send").querySelector(".progress-track"));
+  sending.release();
+  await sending.delivered;
   await until(() => /2027-01-04.*Sahi hai/i.test(c("cust-messages").textContent),
     "slot proposed for confirmation");
   assert.equal((await stats()).reattempt_calls, 0, "proposal does not touch TMS");
@@ -407,7 +430,13 @@ async function demonstrate() {
   await until(() => $("m-rescued").textContent.trim() === "50%", "exact updated KPI");
   assert.equal($("m-resolved").textContent.trim(), "1");
   assert.equal($("m-contacted").textContent.trim(), "2");
-  assert.equal(desk.animateCalls.filter((id) => id === "m-rescued").length, 1);
+  const metricText = $("m-rescued").nextElementSibling;
+  assert.equal(metricText.getAttribute("aria-hidden"), "true");
+  assert.equal(metricText.textContent.trim(), "50%");
+  assert.equal(metricText.querySelector(".metric-static").textContent, "%");
+  assert.deepEqual([...metricText.querySelectorAll(".metric-digit")].map((n) => n.dataset.place), ["1", "0"]);
+  assert.equal(desk.animateCalls.filter((id) => id === "m-rescued").length, 1,
+    "tens roll; unchanged zero units and punctuation do not");
   assert.equal(desk.animateCalls.filter((id) => id === "m-resolved").length, 1);
   assert.ok(!desk.animateCalls.includes("m-contacted"), "unchanged KPI does not roll");
   const previousAnimationCount = desk.animateCalls.length;
@@ -428,7 +457,14 @@ async function demonstrate() {
   reducedDesk.w.close();
 
   await choose(desk, "FIXTURE-HANDOFF");
+  const takeover = pauseNext(desk, (path, opts) => path.endsWith("/takeover") && opts.method === "POST");
   $("takeover").click();
+  await until(takeover.reached, "takeover POST pending");
+  assert.equal($("takeover").dataset.progress, "true");
+  assert.equal($("takeover").getAttribute("aria-busy"), "true");
+  assert.ok($("takeover").querySelector(".progress-track"));
+  takeover.release();
+  await takeover.delivered;
   await until(() => !$("ops-composer").hidden, "authenticated human takeover");
   const chatPath = $("chat-link").pathname;
   const tamil = await open(chatPath, { mobile: true });

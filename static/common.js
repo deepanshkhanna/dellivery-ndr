@@ -175,5 +175,85 @@ window.Desk = (() => {
     if (res.status === 204) return {};
     return res.json();
   }
-  return { $, node, label, labels, pill, time, renderMessages, banner, api };
+  const reduceMotion = () =>
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  function progressTrack() {
+    const rail = node("span", null, "progress-track");
+    rail.setAttribute("aria-hidden", "true");
+    rail.append(node("span", null, "progress-slug"));
+    return rail;
+  }
+
+  // Only transition a skeleton the browser had a chance to paint. The real
+  // content is already mounted, usable and announced when the ghost fades.
+  function skeletonHandoff() {
+    let source, frame, paintedHeight, cancelMotion;
+    function clearPending() {
+      if (frame) window.cancelAnimationFrame(frame);
+      source = null;
+      frame = 0;
+      paintedHeight = 0;
+    }
+    function cancel() {
+      clearPending();
+      cancelMotion?.();
+    }
+    function begin(next) {
+      if (!next || source === next || reduceMotion()) return;
+      cancel();
+      source = next;
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          if (source?.isConnected && !source.hidden)
+            paintedHeight = source.getBoundingClientRect().height;
+        });
+      });
+    }
+    function finish(target) {
+      const previous = source, height = paintedHeight;
+      clearPending();
+      if (!previous || !height || reduceMotion() || !target.animate) return;
+      cancelMotion?.();
+      const ghost = previous.cloneNode(true);
+      ghost.removeAttribute("id");
+      ghost.removeAttribute("data-case-loading");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.hidden = false;
+      ghost.classList.add("skeleton-ghost");
+      ghost.style.setProperty("--skeleton-height", height + "px");
+      target.classList.add("skeleton-handoff");
+      target.prepend(ghost);
+      const movement = target.animate(
+        [{ opacity: 0.55, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 300, easing: "cubic-bezier(.18,.68,.25,1)" },
+      );
+      const fade = ghost.animate([{ opacity: 0.95 }, { opacity: 0 }], {
+        duration: 280, easing: "ease-out",
+      });
+      const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      function onPreference(event) {
+        if (event.matches) done();
+      }
+      function done() {
+        if (cancelMotion !== done) return;
+        cancelMotion = null;
+        preference?.removeEventListener?.("change", onPreference);
+        movement.cancel();
+        fade.cancel();
+        ghost.remove();
+        target.classList.remove("skeleton-handoff");
+      }
+      cancelMotion = done;
+      preference?.addEventListener?.("change", onPreference);
+      movement.finished.then(done, done);
+    }
+    return { begin, cancel, finish };
+  }
+
+  return {
+    $, node, label, labels, pill, time, renderMessages, banner, api,
+    reduceMotion, progressTrack, skeletonHandoff,
+  };
 })();

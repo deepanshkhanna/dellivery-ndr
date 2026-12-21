@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const { $, api, node } = Desk;
+  const { $, api, node, progressTrack, skeletonHandoff } = Desk;
   const copy = {
     en: {
       title: "Delivery support",
@@ -203,6 +203,8 @@
     sendButton = $("cust-send");
   const chat = $("cust-messages"),
     notice = $("chat-notice");
+  const chatHandoff = skeletonHandoff();
+  sendButton.append(progressTrack());
   const refreshButton = $("chat-refresh"),
     checkButton = $("chat-check"),
     retryButton = $("chat-retry");
@@ -243,6 +245,7 @@
   let snapshot = null,
     pending = null,
     submitBusy = false,
+    composerSending = false,
     syncNeeded = false;
   let readID = 0,
     activeRead = null,
@@ -314,6 +317,7 @@
     setText($("chat-caption"), l.caption);
     setText($("chat-context-title"), l.context);
     setText($("chat-context-detail"), l.detail);
+    root.querySelector(".chat-context").hidden = rendered.length > 0;
     setText($("cust-brand-label"), l.brand);
     setText(
       $("cust-awb"),
@@ -338,6 +342,13 @@
     refreshButton.title = l.check;
     input.disabled = !ready;
     sendButton.disabled = !ready;
+    if (composerSending) {
+      sendButton.dataset.progress = "true";
+      sendButton.setAttribute("aria-busy", "true");
+    } else {
+      delete sendButton.dataset.progress;
+      sendButton.removeAttribute("aria-busy");
+    }
     refreshButton.disabled = invalid || submitBusy || manualRead;
     checkButton.disabled = refreshButton.disabled;
     stopButton.hidden = !canStop();
@@ -349,11 +360,15 @@
         ({ role }) => customerRoles.has(role) || humanRoles.has(role),
       );
     form.setAttribute("aria-busy", String(submitBusy));
-    if (!snapshot && !invalid)
-      setText(
-        $("chat-loading") || chat.firstChild,
-        readFailed ? l.empty : l.opening,
-      );
+    if (!snapshot && !invalid) {
+      const loading = $("chat-loading");
+      if (loading) {
+        loading.toggleAttribute("data-case-loading", !readFailed);
+        setText(loading.querySelector("p"), readFailed ? l.empty : l.opening);
+      } else if (chat.firstChild) {
+        setText(chat.firstChild, readFailed ? l.empty : l.opening);
+      }
+    }
 
     const note = invalid
       ? "invalid"
@@ -510,7 +525,9 @@
     if (activeRead) return activeRead;
     const read = ++readID;
     manualRead = foreground;
+    if (!snapshot) readFailed = false;
     renderControls();
+    if (!snapshot) chatHandoff.begin($("chat-loading")?.querySelector(".case-loading-skeleton"));
     activeRead = (async () => {
       try {
         const next = await api(endpoint);
@@ -521,6 +538,7 @@
         if (Object.hasOwn(copy, next.language)) language = next.language;
         document.documentElement.lang = languageTags[language];
         renderTranscript(next.messages);
+        chatHandoff.finish(chat);
         reconcile();
         if (closed() && !pending) input.value = "";
         readFailed = false;
@@ -528,6 +546,7 @@
         sendError = "";
       } catch (error) {
         if (read !== readID) return;
+        chatHandoff.cancel();
         invalid = [401, 403, 404].includes(error.status);
         readFailed = !invalid;
         if (pending) pending.canRetry = false;
@@ -584,6 +603,7 @@
     activeRead = null;
     manualRead = false;
     submitBusy = true;
+    composerSending = !retry && !stop;
     sendError = "";
     renderControls();
     try {
@@ -618,6 +638,7 @@
       }
     } finally {
       submitBusy = false;
+      composerSending = false;
       renderControls();
     }
     if (pending || syncNeeded) await refresh();
