@@ -2,7 +2,7 @@
   "name": "dellivery-ndr-ui-check",
   "private": true,
   "scripts": {
-    "test": "node integrated.cjs"
+    "test": "node integrated.cjs && node reliability.cjs"
   },
   "engines": {
     "node": ">=18"

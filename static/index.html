@@ -7,11 +7,13 @@
     <meta name="referrer" content="no-referrer" />
     <title>Recovery desk · Dellivery</title>
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/font.css" />
     <script defer src="/static/common.js"></script>
     <script defer src="/static/ops.js"></script>
   </head>
-  <body>
+  <body class="ops-page">
     <a class="skip" href="#workspace">Skip to workspace</a>
     <header class="mast">
       <div class="bound mast-in">
@@ -23,8 +25,19 @@
         </div>
         <div class="mast-status">
           <span class="dot" id="health-dot"></span
-          ><span id="health">Connecting</span><span class="ops-label">OPS</span
-          ><button class="lock-desk" type="button" id="lock-desk" hidden>
+          ><span id="health">Connecting</span><span class="ops-label">OPS</span>
+          <button
+            type="button"
+            class="theme-toggle"
+            data-theme-toggle
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.9 14.4A9 9 0 0 1 9.6 3.1 9 9 0 1 0 20.9 14.4Z" />
+            </svg>
+            <span class="theme-label">Dark mode</span>
+          </button>
+          <button class="lock-desk" type="button" id="lock-desk" hidden>
             Lock desk
           </button>
         </div>
@@ -38,8 +51,8 @@
           </p>
           <h1>Delivery recovery</h1>
           <p class="muted intro">
-            Review failed deliveries and step into conversations that need your
-            help.
+            Triage failed deliveries, review the customer conversation and
+            verify the transport update.
           </p>
         </div>
         <button class="button primary" id="sync" type="button">
@@ -53,23 +66,31 @@
       <div id="notice" role="status" hidden></div>
       <section class="scoreboard" aria-label="Recovery metrics">
         <article class="score">
-          <span class="score-kicker">01 / OUTREACH</span
-          ><strong id="m-contacted">—</strong>
+          <span class="score-kicker">Outreach</span
+          ><span class="metric-window"
+            ><strong id="m-contacted" class="metric-value">—</strong></span
+          >
           <p>Contacted</p>
         </article>
         <article class="score">
-          <span class="score-kicker">02 / OUTCOME</span
-          ><strong id="m-resolved">—</strong>
+          <span class="score-kicker">Case status</span
+          ><span class="metric-window"
+            ><strong id="m-resolved" class="metric-value">—</strong></span
+          >
           <p>Resolved</p>
         </article>
         <article class="score standout">
-          <span class="score-kicker">03 / RECOVERY</span
-          ><strong id="m-rescued">—</strong>
-          <p>Rescued <span id="m-rescued-count"></span></p>
+          <span class="score-kicker">Write-backs</span
+          ><span class="metric-window"
+            ><strong id="m-rescued" class="metric-value">—</strong></span
+          >
+          <p>TMS recovery actions <span id="m-rescued-count"></span></p>
         </article>
         <article class="score">
-          <span class="score-kicker">04 / SPEED</span
-          ><strong id="m-time">—</strong>
+          <span class="score-kicker">Case timing</span
+          ><span class="metric-window"
+            ><strong id="m-time" class="metric-value">—</strong></span
+          >
           <p>Median time to resolve</p>
         </article>
       </section>
@@ -106,6 +127,40 @@
                 placeholder="Search AWB or brand"
                 maxlength="120"
             /></label>
+            <div class="queue-views" aria-label="Quick shipment views">
+              <button
+                class="view-button"
+                type="button"
+                data-queue-view="all"
+                aria-pressed="true"
+              >
+                All
+              </button>
+              <button
+                class="view-button"
+                type="button"
+                data-queue-view="desk"
+                aria-pressed="false"
+              >
+                Desk queue
+              </button>
+              <button
+                class="view-button"
+                type="button"
+                data-queue-view="waiting"
+                aria-pressed="false"
+              >
+                Waiting
+              </button>
+              <button
+                class="view-button"
+                type="button"
+                data-queue-view="resolved"
+                aria-pressed="false"
+              >
+                Resolved
+              </button>
+            </div>
             <div class="filter-row">
               <label
                 >Status<select id="status">
@@ -117,8 +172,79 @@
                 </select></label
               >
             </div>
+            <div
+              class="extra-filters"
+              id="more-filters"
+              data-placement="bottom"
+            >
+              <button
+                id="more-filters-trigger"
+                class="filter-trigger"
+                type="button"
+                aria-expanded="false"
+                aria-controls="more-filters-panel"
+              >
+                More filters
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </button>
+              <div
+                id="more-filters-panel"
+                class="filter-popover"
+                role="group"
+                aria-labelledby="more-filters-trigger"
+                hidden
+              >
+                <div class="filter-row">
+                  <label
+                    >Owner<select id="owner-filter">
+                      <option value="">Any owner</option>
+                      <option value="human">Desk agent</option>
+                      <option value="agent">Recovery agent</option>
+                    </select></label
+                  >
+                  <label
+                    >Language<select id="language-filter">
+                      <option value="">All languages</option>
+                      <option value="en">English</option>
+                      <option value="hinglish">Hinglish</option>
+                      <option value="hi">हिन्दी</option>
+                      <option value="ta">தமிழ்</option>
+                    </select></label
+                  >
+                </div>
+              </div>
+            </div>
             <button type="submit" class="sr">Apply filters</button>
           </form>
+          <div
+            id="queue-skeleton"
+            class="loading-skeleton queue-skeleton"
+            aria-hidden="true"
+            hidden
+          >
+            <div class="skeleton-row">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+            <div class="skeleton-row">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+            <div class="skeleton-row">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+            <div class="skeleton-row">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+            <div class="skeleton-row">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+          </div>
           <div
             id="queue-list"
             class="queue-list"
@@ -150,83 +276,204 @@
               actions.
             </p>
           </div>
+          <div
+            id="case-skeleton"
+            class="loading-skeleton case-skeleton case-loading-skeleton"
+            aria-hidden="true"
+            hidden
+          >
+            <div class="skeleton-case-head">
+              <span class="skeleton-bar loading-line medium"></span
+              ><span class="skeleton-bar loading-line short"></span>
+            </div>
+            <div class="skeleton-case-columns">
+              <div class="skeleton-case-thread">
+                <span class="skeleton-bar loading-line medium"></span
+                ><span class="skeleton-bar loading-line long"></span
+                ><span class="skeleton-bar loading-line short"></span
+                ><span class="skeleton-bar loading-line long"></span>
+              </div>
+              <div class="skeleton-case-side">
+                <span class="skeleton-bar loading-line short"></span
+                ><span class="skeleton-bar loading-line long"></span
+                ><span class="skeleton-bar loading-line medium"></span
+                ><span class="skeleton-bar loading-line long"></span>
+              </div>
+            </div>
+          </div>
           <div id="case-pane" hidden>
             <div class="detail-top">
               <div>
-                <p class="eyebrow">SHIPMENT WORKSPACE</p>
+                <p class="eyebrow">SELECTED SHIPMENT</p>
                 <h2 id="case-awb"></h2>
                 <div class="tagline" id="case-sub"></div>
               </div>
-              <span id="case-pill"></span>
-            </div>
-            <div class="owner">
-              <div>
-                <span class="owner-icon" aria-hidden="true">↔</span
-                ><span id="owner-text"></span>
+              <div class="detail-actions">
+                <span id="case-pill"></span>
+                <a
+                  id="chat-link"
+                  class="thread-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                >
+                  Open customer chat <span aria-hidden="true">↗</span>
+                </a>
               </div>
-              <button id="takeover" type="button" class="button small"></button>
             </div>
-            <div class="tabs" role="tablist" aria-label="Shipment information">
-              <button
-                id="tab-chat"
-                role="tab"
-                aria-selected="true"
-                aria-controls="chat-panel"
-              >
-                Conversation</button
-              ><button
-                id="tab-events"
-                role="tab"
-                aria-selected="false"
-                aria-controls="event-panel"
-                tabindex="-1"
-              >
-                Timeline
-              </button>
-            </div>
-            <section id="chat-panel" role="tabpanel" aria-labelledby="tab-chat">
-              <div id="messages" class="messages"></div>
-              <div class="compose" id="ops-composer" hidden>
-                <form id="reply-form">
-                  <label class="sr" for="reply">Reply to customer</label
-                  ><textarea
-                    id="reply"
-                    rows="2"
-                    maxlength="2000"
-                    placeholder="Write a reply as the desk agent…"
-                    required
-                  ></textarea
-                  ><button class="button primary" id="reply-send">
-                    Send reply
+            <div id="case-alert" class="case-alert" role="status" hidden></div>
+            <div class="workspace-body">
+              <div class="conversation-pane">
+                <div class="owner">
+                  <div>
+                    <span class="owner-icon" aria-hidden="true">↔</span
+                    ><span id="owner-text"></span>
+                  </div>
+                  <button
+                    id="takeover"
+                    type="button"
+                    class="button small"
+                  ></button>
+                </div>
+                <div
+                  class="tabs"
+                  role="tablist"
+                  aria-label="Shipment information"
+                >
+                  <button
+                    id="tab-chat"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="chat-panel"
+                  >
+                    Conversation
                   </button>
-                </form>
+                  <button
+                    id="tab-events"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="event-panel"
+                    tabindex="-1"
+                  >
+                    Timeline
+                  </button>
+                </div>
+                <section
+                  id="chat-panel"
+                  role="tabpanel"
+                  aria-labelledby="tab-chat"
+                >
+                  <div
+                    id="messages"
+                    class="messages"
+                    aria-label="Conversation transcript"
+                    tabindex="0"
+                  ></div>
+                  <div class="compose" id="ops-composer" hidden>
+                    <form id="reply-form">
+                      <label class="sr" for="reply">Reply to customer</label>
+                      <textarea
+                        id="reply"
+                        rows="2"
+                        maxlength="1500"
+                        placeholder="Write a reply as the desk agent…"
+                        required
+                      ></textarea>
+                      <button class="button primary" id="reply-send">
+                        Send reply
+                      </button>
+                    </form>
+                  </div>
+                </section>
+                <section
+                  id="event-panel"
+                  role="tabpanel"
+                  aria-labelledby="tab-events"
+                  hidden
+                >
+                  <p class="timeline-intro muted">
+                    Shipment events in order. Times are shown in IST.
+                  </p>
+                  <ol id="timeline" class="timeline"></ol>
+                </section>
               </div>
-            </section>
-            <section
-              id="event-panel"
-              role="tabpanel"
-              aria-labelledby="tab-events"
-              hidden
-            >
-              <ol id="timeline" class="timeline"></ol>
-            </section>
-            <div class="detail-bottom">
-              <a
-                id="chat-link"
-                href="#"
-                class="thread-link"
-                target="_blank"
-                rel="noopener noreferrer"
-                hidden
-                >Open customer chat <span aria-hidden="true">↗</span></a
-              ><span id="case-lang"></span>
+              <aside
+                class="case-sidebar"
+                id="case-sidebar"
+                aria-labelledby="case-details-title"
+              >
+                <section class="case-meta">
+                  <h3 id="case-details-title">Shipment details</h3>
+                  <dl class="key-values">
+                    <div>
+                      <dt>Brand</dt>
+                      <dd id="case-brand">—</dd>
+                    </div>
+                    <div>
+                      <dt>Failure reason</dt>
+                      <dd id="case-reason">—</dd>
+                    </div>
+                    <div>
+                      <dt>Language</dt>
+                      <dd id="case-lang">—</dd>
+                    </div>
+                    <div>
+                      <dt>Payment mode</dt>
+                      <dd id="case-payment">—</dd>
+                    </div>
+                    <div>
+                      <dt>Case opened</dt>
+                      <dd id="case-opened">—</dd>
+                    </div>
+                  </dl>
+                </section>
+                <section
+                  class="write-state"
+                  id="write-state"
+                  data-state="none"
+                  aria-labelledby="write-state-title"
+                >
+                  <h3 id="write-state-title">Transport write-back</h3>
+                  <p id="write-state-label" class="write-state-label">
+                    No write recorded
+                  </p>
+                  <p id="write-state-detail" class="muted">
+                    A case outcome is not proof of delivery.
+                  </p>
+                </section>
+                <section class="review-block">
+                  <button type="button" id="tms-review" class="button small">
+                    Check transport status
+                  </button>
+                  <p class="muted">
+                    Read-only. This does not retry or change a shipment.
+                  </p>
+                  <div id="tms-review-result" role="status" hidden></div>
+                </section>
+                <section
+                  class="case-activity"
+                  aria-labelledby="case-activity-title"
+                >
+                  <div class="case-activity-head">
+                    <h3 id="case-activity-title">Latest activity</h3>
+                    <button
+                      type="button"
+                      class="text-button"
+                      id="show-full-timeline"
+                    >
+                      View timeline
+                    </button>
+                  </div>
+                  <ol id="case-events-preview" class="activity-list"></ol>
+                </section>
+              </aside>
             </div>
           </div>
         </section>
       </div>
       <footer class="foot">
         <span>Dellivery <b>·</b> NDR rescue pilot</span
-        ><span>Times shown in IST</span>
+        ><span>TMS recovery is not a delivery confirmation · IST</span>
       </footer>
     </main>
     <dialog id="auth">

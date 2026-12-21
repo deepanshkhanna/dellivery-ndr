@@ -5,60 +5,165 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light" />
-    <title>Delivery chat · Dellivery</title>
+    <title>Delivery support · Dellivery</title>
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/font.css" />
     <script defer src="/static/common.js"></script>
     <script defer src="/static/customer.js"></script>
   </head>
   <body class="customer-page">
-    <main class="phone">
+    <main class="phone" data-state="loading" aria-labelledby="chat-title">
       <header class="chat-head">
-        <img src="/static/mark.svg" height="42" width="42" alt="" />
-        <div>
-          <h1>Dellivery</h1>
-          <p id="chat-caption">Delivery support</p>
+        <img src="/static/mark.svg" width="40" height="40" alt="" />
+        <div class="chat-head-copy">
+          <h1 id="chat-title">Delivery support</h1>
+          <p id="chat-caption">Dellivery customer care</p>
         </div>
-        <span class="chat-badge">DELIVERY CHAT</span>
-      </header>
-      <div class="customer-meta">
-        <span class="eyebrow">SHIPMENT</span
-        ><span id="cust-awb">Connecting…</span>
-      </div>
-      <div id="chat-notice" role="status" hidden></div>
-      <div
-        id="cust-messages"
-        class="messages customer-msg"
-        aria-label="Conversation"
-      ></div>
-      <form id="cust-form" class="customer-compose">
-        <label class="sr" for="cust-input">Message delivery support</label
-        ><textarea
-          id="cust-input"
-          rows="1"
-          maxlength="2000"
-          placeholder="Message delivery support…"
-          required
-          disabled
-        ></textarea
-        ><button
-          id="cust-send"
-          type="submit"
-          class="send"
-          aria-label="Send message"
-          disabled
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m4 4 17 8-17 8 3-7 8-1-8-1Z" />
+        <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" data-theme-toggle>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M20.9 13.3A8.8 8.8 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z" />
           </svg>
         </button>
-      </form>
-      <button id="stop-closed" class="stop-closed" type="button" hidden>
-        Stop future messages
-      </button>
-      <p class="privacy-note" id="cust-hint">
-        You can type STOP at any time to opt out.
-      </p>
+        <button
+          id="chat-refresh"
+          type="button"
+          class="chat-refetch"
+          aria-label="Check chat status"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 6v5h-5M4 18v-5h5" />
+            <path
+              d="M6 8a7 7 0 0 1 11.6-2.2L20 9M4 15l2.4 3.2A7 7 0 0 0 18 16"
+            />
+          </svg>
+        </button>
+      </header>
+      <div class="customer-meta">
+        <div class="chat-meta-heading">
+          <span id="cust-brand-label" class="eyebrow">BRAND</span>
+          <strong id="cust-awb" dir="auto">Connecting…</strong>
+        </div>
+        <span id="cust-status" class="chat-state" data-state="loading"
+          >Connecting</span
+        >
+      </div>
+      <div class="chat-context">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z" />
+          <path d="m4 7 8 4 8-4m-8 4v10m-4-16 8 4v3" />
+        </svg>
+        <div>
+          <strong id="chat-context-title">Help with this delivery</strong>
+          <p id="chat-context-detail">
+            Use this chat to discuss a delivery change with support.
+          </p>
+        </div>
+      </div>
+      <div id="chat-notice-card" class="chat-notice-card" hidden>
+        <p id="chat-notice" role="status" aria-atomic="true" hidden></p>
+        <div class="chat-notice-actions">
+          <button id="chat-check" type="button" class="chat-action">
+            Check status
+          </button>
+          <button
+            id="chat-retry"
+            type="button"
+            class="chat-action chat-retry"
+            hidden
+          >
+            Retry same message
+          </button>
+        </div>
+      </div>
+      <section
+        id="cust-messages"
+        class="messages customer-msg"
+        tabindex="0"
+        role="log"
+        aria-label="Conversation"
+        aria-live="polite"
+        aria-relevant="additions"
+      >
+        <div id="chat-loading" class="chat-empty" data-case-loading>
+          <p>Opening your conversation…</p>
+          <div class="case-loading-skeleton" aria-hidden="true">
+            <span class="loading-line"></span>
+            <span class="loading-line"></span>
+          </div>
+        </div>
+      </section>
+      <footer class="chat-footer">
+        <div
+          id="chat-starters"
+          class="chat-starters"
+          aria-label="Suggested messages"
+          hidden
+        >
+          <button id="chat-draft-address" type="button" class="chat-starter">
+            Change address
+          </button>
+          <button id="chat-draft-time" type="button" class="chat-starter">
+            Choose another delivery time
+          </button>
+        </div>
+        <form id="cust-form" class="customer-compose">
+          <label id="cust-label" class="sr" for="cust-input"
+            >Message delivery support</label
+          >
+          <textarea
+            id="cust-input"
+            rows="1"
+            maxlength="1500"
+            placeholder="Write a message…"
+            aria-describedby="cust-hint"
+            enterkeyhint="send"
+            dir="auto"
+            required
+            disabled
+          ></textarea>
+          <button
+            id="cust-send"
+            type="submit"
+            class="send"
+            aria-label="Send message"
+            disabled
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 12.8 18.7 5a1 1 0 0 1 1.4 1.2l-4.2 14.5a1 1 0 0 1-1.8.2l-3.5-5-5.9-1.3a1 1 0 0 1-.7-1.8Zm7.7 2.3 5.4-6.4-7.6 5.4 2.2 1Z"
+              />
+            </svg>
+          </button>
+        </form>
+        <button id="stop-closed" class="stop-closed" type="button" hidden>
+          Stop future messages
+        </button>
+        <p class="privacy-note" id="cust-hint">
+          Type STOP at any time to stop future messages.
+        </p>
+      </footer>
     </main>
   </body>
 </html>
