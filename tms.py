@@ -18,9 +18,12 @@ SANDBOX = "https://d2fx6o52qv8n2b.cloudfront.net"
 class TmsError(RuntimeError):
     """Deliberately omit URLs, payloads, raw messages and credentials."""
 
-    def __init__(self, status=None, *, transient=False, reason="request failed"):
+    def __init__(
+        self, status=None, *, transient=False, outcome_unknown=False, reason="request failed"
+    ):
         self.status = self.status_code = status
         self.transient = transient
+        self.outcome_unknown = outcome_unknown
         super().__init__(f"TMS {reason}" + (f" ({status})" if status else ""))
 
 
@@ -136,16 +139,24 @@ class TMSClient:
         deadline = self._limit.clock() + self._budget
         if self._operation_deadline is not None:
             deadline = min(deadline, self._operation_deadline)
+        outcome_unknown = False
         for i in range(self._attempts):
-            self._limit.acquire(self._scope, deadline=deadline, background=self.background)
-            guard = self.before_attempt
-            if guard is not None:
-                # Recheck after quota and backoff waits. A guard failure is not
-                # a transport failure and must not trigger another attempt.
-                guard()
+            try:
+                self._limit.acquire(self._scope, deadline=deadline, background=self.background)
+                guard = self.before_attempt
+                if guard is not None:
+                    # Guard failure must not trigger another attempt.
+                    guard()
+            except TmsError as exc:
+                exc.outcome_unknown = exc.outcome_unknown or outcome_unknown
+                raise
             remaining = deadline - self._limit.clock()
             if remaining <= 0:
-                raise TmsError(transient=True, reason="request budget exhausted")
+                raise TmsError(
+                    transient=True,
+                    outcome_unknown=outcome_unknown,
+                    reason="request budget exhausted",
+                )
             status, headers = None, {}
             try:
                 status, headers, data = self._transport(
@@ -157,10 +168,18 @@ class TMSClient:
                         return obj
                     raise ValueError("not an object")
                 if status not in (408, 425, 429) and not 500 <= status < 600:
-                    raise TmsError(status)
+                    # A denial of this attempt does not prove an earlier
+                    # dispatched request didn't already commit.
+                    raise TmsError(status, outcome_unknown=outcome_unknown)
+                if method == "POST" and (status == 408 or 500 <= status < 600):
+                    outcome_unknown = True
+            except TmsError as exc:
+                exc.outcome_unknown = exc.outcome_unknown or outcome_unknown
+                raise
             except (OSError, http.client.HTTPException, UnicodeError, ValueError):
                 # Connection lost after commit or truncated JSON: same body and key next time.
                 status, headers = None, {}
+                outcome_unknown = outcome_unknown or method == "POST"
             retry = _retry_after(
                 headers.get("Retry-After") or headers.get("retry-after"), self._now
             )
@@ -169,7 +188,7 @@ class TMSClient:
                 self._limit.defer(self._scope, max(retry, backoff))
             delay = max(backoff, retry)
             if i + 1 == self._attempts or self._limit.clock() + delay >= deadline:
-                raise TmsError(status, transient=True)
+                raise TmsError(status, transient=True, outcome_unknown=outcome_unknown)
             self._sleep(delay)
         raise AssertionError("unreachable")
 

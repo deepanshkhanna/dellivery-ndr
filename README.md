@@ -114,8 +114,6 @@ docker run --rm -p 127.0.0.1:8000:8000 -v dellivery-state:/app/data -e DATA_ENCR
 
 For Railway Pro, use the [backend staging and deployment checklist](docs/railway.md). It sets up one persistent SQLite service from the reviewed local source without publishing a GitHub repository. Public networking and evaluator access are separate release steps.
 
-Backend validation snapshot: 59 passing tests and 73 passing subtests in the local Python 3.12 environment; 300/300 supplied conversation samples matched their expected outcome and applicable exact fields (simulated pincode serviceability, including 21 no-reply runs through the app timer). That is not a hidden test result, an observed delivery rate, or evidence of a Railway deployment.
-
 ## Public GitHub handoff (after UI review)
 
 Create a **new public repository after the brief unlock**. Publish only a reviewed source snapshot. Never include the pilot archive, raw JSONL, credentials, customer links, databases, transcripts, service outputs or virtual environment. Review both staged content and any existing local history before pushing. With the intended GitHub account authenticated, an initial push from a clean reviewed Git repo can use `gh repo create <owner>/<new-repo-name> --public --source=. --remote=origin --push`. Check `git remote -v` first; don't replace another project's remote. Verify the repository in a signed-out browser before submitting its link.

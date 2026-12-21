@@ -353,6 +353,56 @@ OTHER_REQUEST = (
 )
 
 
+# Do not turn an instruction not to do a shipping action into a draft for it.
+# If a message both rejects one action and asks for another, request a clean
+# restatement before writing. These are action-specific, not generic negation.
+DECLINED_OPERATION = (
+    r"\b(?:do not|don'?t|never|no need to|not to)\s+(?:please\s+)?(?:"
+    r"reschedule|re[\s-]?attempt|deliver|try again|come again|"
+    r"(?:change|update|edit|replace|modify)\s+(?:to\b|(?:(?:my|the|this|current|existing)\s+)?(?:address|destination|pincode|post(?:al)?\s?code)\b)|"
+    r"(?:send|share|issue|generate)\s+[^,;.!?]{0,34}\b(?:payment|prepaid|upi)\s+link\b"
+    r")"
+    r"|\b(?:delivery|deliver|parcel|reattempt|reschedule|address|pata|pincode|upi|payment(?: link)?)\b"
+    r"[^,;.!?]{0,30}\b(?:mat|nahin?)\s+(?:kar\w*|bhe[jz]\w*|bad(?:a)?l\w*|change|update|laa\w*)\b"
+    r"|(?:पार्सल|डिलीवरी|कूरियर|पते?|पिनकोड|भुगतान लिंक|यूपीआई लिंक)"
+    r"[^,;.!?।]{0,23}(?:मत|न\s+|नहीं)\s*(?:भेज|कर|बदल|अपडेट|सुधार)"
+    r"|(?:பார்சல|டெலிவரி|முகவர|கட்டண இணைப்பு|யுபிஐ|யூபிஐ)"
+    r"[^,;.!?]{0,24}(?:அனுப்ப|திருத்த|மாற்ற|கொடுக்க|செலுத்த)\s*(?:வேண்டாம்|கூடாது)"
+)
+SHIPPING_REFERENCE = (
+    r"\b(?:parcel|package|shipment|courier|driver|deliver(?:y)?|drop[\s-]?off|re[\s-]?attempt|"
+    r"reschedule|(?:can|could|will|would) you (?:please )?(?:come|stop by)|come (?:by|back)|"
+    r"(?:aa|aane)\s+(?:pa[ay]\w*|sakt\w*)|send it|bring it)\b"
+    r"|पार्सल|कूरियर|डिलीवरी|भेज (?:सक|दीजिए)|(?:आ|आना)\s+सक"
+    r"|பார்சல|டெலிவரி|கூரியர்|வர (?:முடியுமா|வேண்டும்)"
+)
+QUESTION_CUE = r"^(?:what|when|where|how|can you|could you|would you|kya)\b|कब|कहाँ|कहां|क्या|எப்போது|எப்படி|எங்கே|எத்தனை"
+
+
+def _is_unscoped_scheduling_question(text):
+    if not (any(mark in text for mark in QUESTION_MARKS) or _has(QUESTION_CUE, text)):
+        return False
+    if _has(SHIPPING_REFERENCE, text):
+        return False
+    # A compact reply like "Tomorrow morning?" can request a preview in
+    # context. Mere date/slot words inside a different question cannot.
+    remainder = _ascii_digits(text)
+    for pattern, _ in DAYS:
+        remainder = re.sub(pattern, " ", remainder, flags=re.I)
+    for pattern in WEEKDAYS:
+        remainder = re.sub(r"(?<![a-z])(?:" + pattern + r")(?![a-z])", " ", remainder, flags=re.I)
+    for _, pattern in SLOTS:
+        remainder = re.sub(pattern, " ", remainder, flags=re.I)
+    remainder = re.sub(r"(?<!\d)\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?(?!\d)", " ", remainder)
+    remainder = re.sub(r"[?¿؟？.,!।;:]", " ", remainder)
+    return bool(remainder.strip()) and not re.fullmatch(
+        r"(?:(?:how about|what about|on|in the|the|please|pls|is|okay|ok|works|works for you|"
+        r"sahi hai|theek hai|ठीक है|ठीक रहेगा|சரியா|சரி)\s*)+",
+        remainder.strip(),
+        flags=re.I,
+    )
+
+
 def _negated(t, start, end):
     before = t[:start]
     after = t[end:]
@@ -491,11 +541,23 @@ def extract_address(raw, old, field=None):
     core = _ascii_digits(raw)
     # Remove mobile numbers (including separators) before examining PIN candidates.
     core = re.sub(r"(?<!\d)(?:\+?91[\s-]?)?[6-9](?:[ .-]?\d){9}(?!\d)", "", core)
-    pins = set(re.findall(PIN, core))
+    pins, rejected_pins = _mentions(_norm(core), [(PIN, lambda m: m[1])])
+    for m in re.finditer(PIN, core):
+        suffix = core[m.end() :]
+        if _has(
+            r"^\s+(?:(?:is|was)\s+)?(?:wrong|incorrect|not (?:right|correct|my pin))\b", suffix
+        ):
+            pins.discard(m[1])
+            rejected_pins.add(m[1])
     invalid_labeled = any(
         not re.fullmatch(PIN, n) for n in re.findall(LABEL + r"\s*[:=-]?\s*(\d+)", core, re.I)
     )
-    ambiguous_pin = len(pins) > 1 or (bool(pins) and invalid_labeled)
+    ambiguous_pin = (
+        len(pins) > 1
+        or bool(pins & rejected_pins)
+        or (bool(pins) and invalid_labeled)
+        or (bool(rejected_pins) and not pins)
+    )
     # When an unambiguous candidate is not present, clear any old PIN so a
     # later generic confirmation cannot apply the previous address draft.
     if (
@@ -782,6 +844,8 @@ def handle(state, text):
     intent_t = re.sub(r'"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)\'[^\']+\'(?!\w)', " ", t)
     # Chat emphasis around a negative word does not erase its scope.
     intent_t = re.sub(r"(?<!\w)[*_]{1,3}(not|no|nahi|नहीं)[*_]{1,3}(?!\w)", r"\1", intent_t)
+    if _has(DECLINED_OPERATION, intent_t):
+        return clarify()
     dates_t = _ascii_digits(intent_t)
     today = _today(s)
     dates, neg_dates = day_mentions(dates_t, today)
@@ -793,6 +857,8 @@ def handle(state, text):
         or bool(pins)
         or (s.get("collecting") == "address" and not (has_schedule or _has(BOOK_HINT, intent_t)))
     )
+    if has_schedule and not addr_cue and _is_unscoped_scheduling_question(intent_t):
+        return clarify("redirect")
     not_return = _has(NO_RETURN, intent_t)
     not_pay = _has(NO_PAY, intent_t)
     return_requested = not not_return and (

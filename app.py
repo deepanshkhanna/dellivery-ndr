@@ -34,6 +34,13 @@ ADDRESS = re.compile(
 AWB = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 ENCRYPTED_TRANSCRIPT = "[Encrypted transcript]"
 INTENT_HINTS = {"reattempt": "slot", "address": "addr_open", "payment_mode": "cod"}
+NDR_REASONS = {
+    "CUSTOMER_NOT_REACHABLE",
+    "FUTURE_DELIVERY_REQUESTED",
+    "ADDRESS_ISSUE",
+    "CUSTOMER_REFUSED",
+    "COD_NOT_READY",
+}
 
 
 class ActionHeld(TmsError):
@@ -48,10 +55,6 @@ def utc():
 
 def compact(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
-
-
-def clean_text(text):
-    return ADDRESS.sub("[address redacted]", CONTACT.sub("[contact redacted]", text))
 
 
 def digest(value):
@@ -219,11 +222,10 @@ def create_app(config=None):
             (ident, event, utc(), compact(detail)),
         )
 
-    def save_message(con, ident, role, text, address=False):
-        visible = ENCRYPTED_TRANSCRIPT
+    def save_message(con, ident, role, text):
         con.execute(
             "INSERT INTO messages(id,role,at,body,visible) VALUES(?,?,?,?,?)",
-            (ident, role, utc(), seal(text), visible),
+            (ident, role, utc(), seal(text), ENCRYPTED_TRANSCRIPT),
         )
         log_event(con, ident, f"message.{role}")
 
@@ -348,7 +350,16 @@ def create_app(config=None):
             lang = {"english": "en", "tamil": "ta", "hindi": "hi"}.get(lang.lower(), lang.lower())
             if lang not in {"en", "hinglish", "hi", "ta"}:
                 lang = "en"
-            reason = str(event.get("reason_code") or "CUSTOMER_NOT_REACHABLE")
+            vendor_reason = event.get("reason_code")
+            if vendor_reason in (None, ""):
+                reason = "CUSTOMER_NOT_REACHABLE"
+            elif isinstance(vendor_reason, str) and vendor_reason.strip().upper() in NDR_REASONS:
+                reason = vendor_reason.strip().upper()
+            else:
+                reason = "UNKNOWN_NDR"
+            attempt_number = event.get("attempt_no")
+            if type(attempt_number) is not int or not 0 <= attempt_number <= 100:
+                attempt_number = None
             city = str((event.get("address") or {}).get("city") or "")
             ident, token = secrets.token_urlsafe(18), secrets.token_urlsafe(28)
             now = utc()
@@ -393,9 +404,7 @@ def create_app(config=None):
                     ),
                 )
                 con.execute("INSERT INTO contact_links VALUES(?,?)", (ident, contact))
-                log_event(
-                    con, ident, "ndr.received", reason=reason, attempt=event.get("attempt_no")
-                )
+                log_event(con, ident, "ndr.received", reason=reason, attempt=attempt_number)
                 if opted_out:
                     log_event(con, ident, "outreach.suppressed", reason="existing_opt_out")
                 else:
@@ -497,7 +506,7 @@ def create_app(config=None):
             except TmsError as exc:
                 with db() as con:
                     log_event(con, ident, "tms.unconfirmed", action=kind, retryable=exc.transient)
-                    if not exc.transient and kind != "opt_out" and x:
+                    if not exc.transient and kind != "opt_out" and (x or exc.outcome_unknown):
                         hold(con, ident, "tms_replay_rejected_after_uncertain_attempt")
                     elif not exc.transient and kind != "opt_out":
                         current = unseal(row["state"])
@@ -556,14 +565,7 @@ def create_app(config=None):
                     (ident,),
                 )
             if reply:
-                save_message(
-                    con,
-                    ident,
-                    "agent",
-                    reply,
-                    address=row["reason"] == "ADDRESS_ISSUE"
-                    and bool(re.search(r"\b\d{6}\b", reply)),
-                )
+                save_message(con, ident, "agent", reply)
             if status == "escalated":
                 con.execute("UPDATE cases SET owner='human' WHERE id=?", (ident,))
                 log_event(con, ident, "case.escalated", reason="policy")
@@ -623,10 +625,9 @@ def create_app(config=None):
                 # A local terminal state is not proof of upstream opt-out.
                 previous["status"] = "open"
             previous["today"] = app.config["TODAY_IST"]().isoformat()
-            secret_address = row["reason"] == "ADDRESS_ISSUE" or bool(re.search(r"\b\d{6}\b", text))
             if row["owner"] == "human" and not is_stop:
                 with db() as con:
-                    save_message(con, ident, "customer", text, address=secret_address)
+                    save_message(con, ident, "customer", text)
                     con.execute(
                         "UPDATE cases SET customer_replies=customer_replies+1,reminder_due=NULL,escalates_at=NULL,updated_at=? WHERE id=?",
                         (utc(), ident),
@@ -653,7 +654,7 @@ def create_app(config=None):
             turn = secrets.token_hex(12)
             result["input"] = text
             with db() as con:
-                save_message(con, ident, "customer", text, address=secret_address)
+                save_message(con, ident, "customer", text)
                 if hint:
                     log_event(con, ident, "intent.hint", label=hint, mode=intent_mode)
                 con.execute(
@@ -699,13 +700,10 @@ def create_app(config=None):
             "rescued": bool(row["recovered"]),
         }
 
-    def messages(ident, *, raw):
+    def messages(ident):
         with db() as con:
             rows = list(con.execute("SELECT * FROM messages WHERE id=? ORDER BY seq", (ident,)))
-        return [
-            {"role": r["role"], "at": r["at"], "text": unseal(r["body"]) if raw else r["visible"]}
-            for r in rows
-        ]
+        return [{"role": r["role"], "at": r["at"], "text": unseal(r["body"])} for r in rows]
 
     # Lock prevents overlapping poll runs and ensures a failed page cannot duplicate existing NDRs.
     sync_lock = threading.Lock()
@@ -935,7 +933,7 @@ def create_app(config=None):
         ident = new_case(client, key, event, "eval-" + digest(key))
         with db() as con:
             blocked = suppressed(con, ident)
-        opening = [] if blocked else [{"text": m["text"]} for m in messages(ident, raw=True)[:1]]
+        opening = [] if blocked else [{"text": m["text"]} for m in messages(ident)[:1]]
         return jsonify(conversation_id=ident, messages=opening)
 
     @app.post("/api/eval/conversations/<ident>/messages")
@@ -952,7 +950,7 @@ def create_app(config=None):
             brand=row["brand"],
             status=row["status"],
             language=row["language"],
-            messages=messages(row["id"], raw=True),
+            messages=messages(row["id"]),
         )
 
     @app.post("/api/customer/<token>/messages")
@@ -1011,7 +1009,7 @@ def create_app(config=None):
             ]
         return jsonify(
             **serialize_case(row),
-            messages=messages(ident, raw=True),
+            messages=messages(ident),
             timeline=timeline,
             customer_url=f"/chat/{row['token']}",
         )
