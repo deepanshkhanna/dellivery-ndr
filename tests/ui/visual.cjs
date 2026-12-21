@@ -84,6 +84,19 @@ async function shot(page, name) {
     await ops.locator("#auth-key").press("Enter");
     await ops.locator("#queue-list .row").first().waitFor();
     await fits(ops);
+    const themeControl = ops.getByRole("button", { name: "Dark mode", exact: true });
+    assert.ok(await themeControl.isVisible());
+    const desktopTheme = await themeControl.evaluate((button) => {
+      const label = button.querySelector(".theme-label");
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return {
+        textLines: range.getClientRects().length,
+        mastHeight: button.closest(".mast").getBoundingClientRect().height,
+      };
+    });
+    assert.equal(desktopTheme.textLines, 1, "Desktop theme label must not wrap");
+    assert.ok(desktopTheme.mastHeight <= 72, "Theme label must not inflate the masthead");
 
     const filters = ops.locator("#more-filters-trigger");
     await filters.click();
@@ -147,6 +160,8 @@ async function shot(page, name) {
       await fits(ops);
     }
 
+    assert.ok(await themeControl.isVisible(), "Narrow desk retains its accessible theme control");
+    assert.ok(await themeControl.locator(".theme-label").isHidden(), "Narrow desk uses an icon-only theme control");
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
     console.log("PASS Chromium: desktop/tablet/phone, guarded TMS retry, menu Escape and light/dark behavior.");

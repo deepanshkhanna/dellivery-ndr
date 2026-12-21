@@ -161,6 +161,8 @@ button svg, .search svg, .ui-icon {
   flex: none;
   padding: 0;
 }
+.mast .theme-toggle { inline-size: auto; padding-inline: 10px; white-space: nowrap; }
+.mast .theme-label { white-space: nowrap; overflow-wrap: normal; }
 .button.small, .lock-desk { font-size: 12px; min-block-size: 34px; padding: 6px 9px; }
 :is(.button, .view-button, .send, .chat-refetch, .chat-action, .chat-retry, .chat-starter, .stop-closed, .lock-desk, .theme-toggle):disabled {
   opacity: 1;
@@ -590,6 +592,8 @@ dialog input { display: block; inline-size: 100%; min-block-size: 38px; margin-b
   .columns { grid-template-columns: minmax(0, 1fr); }
   .queue-list { max-block-size: 300px; }
   .brand-sub, .brand-rule, .ops-label { display: none; }
+  .mast .theme-toggle { inline-size: 38px; padding-inline: 0; }
+  .mast .theme-label { display: none; }
   .mast-in { min-block-size: 54px; gap: 7px; }
   .mast-status { gap: 6px; flex-wrap: wrap; justify-content: end; }
   .hero { align-items: start; flex-wrap: wrap; padding-block: 16px 13px; }
