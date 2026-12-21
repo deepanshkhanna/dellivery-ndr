@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Recovery desk · Dellivery</title>
+    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/common.js"></script>
+    <script defer src="/static/ops.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to workspace</a>
+    <header class="mast">
+      <div class="bound mast-in">
+        <div class="brand">
+          <img src="/static/mark.svg" alt="" width="38" height="38" /><span
+            >Dellivery</span
+          ><span class="brand-rule"></span
+          ><span class="brand-sub">Recovery desk</span>
+        </div>
+        <div class="mast-status">
+          <span class="dot" id="health-dot"></span
+          ><span id="health">Connecting</span><span class="ops-label">OPS</span
+          ><button class="lock-desk" type="button" id="lock-desk" hidden>
+            Lock desk
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="workspace" class="bound">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">
+            <span class="stitch"></span> LAST-MILE OPERATIONS
+          </p>
+          <h1>Delivery recovery</h1>
+          <p class="muted intro">
+            Review failed deliveries and step into conversations that need your
+            help.
+          </p>
+        </div>
+        <button class="button primary" id="sync" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 12-1l2 3M4 14l2 3a7 7 0 0 0 12-1"
+            /></svg
+          >Sync shipments
+        </button>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <section class="scoreboard" aria-label="Recovery metrics">
+        <article class="score">
+          <span class="score-kicker">01 / OUTREACH</span
+          ><strong id="m-contacted">—</strong>
+          <p>Contacted</p>
+        </article>
+        <article class="score">
+          <span class="score-kicker">02 / OUTCOME</span
+          ><strong id="m-resolved">—</strong>
+          <p>Resolved</p>
+        </article>
+        <article class="score standout">
+          <span class="score-kicker">03 / RECOVERY</span
+          ><strong id="m-rescued">—</strong>
+          <p>Rescued <span id="m-rescued-count"></span></p>
+        </article>
+        <article class="score">
+          <span class="score-kicker">04 / SPEED</span
+          ><strong id="m-time">—</strong>
+          <p>Median time to resolve</p>
+        </article>
+      </section>
+      <div class="columns">
+        <section class="card queue" aria-labelledby="queue-title">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">WORK QUEUE</p>
+              <h2 id="queue-title">
+                Shipments <span id="queue-count" class="count">0</span>
+              </h2>
+            </div>
+            <button
+              id="refresh"
+              class="button quiet"
+              type="button"
+              aria-label="Refresh shipments and metrics"
+              title="Refresh"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 7v5h-5M20 11a8 8 0 1 0-2 6" />
+              </svg>
+            </button>
+          </div>
+          <form id="filters" class="filters" role="search">
+            <label class="search"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10" cy="10" r="6" />
+                <path d="m15 15 5 5" /></svg
+              ><input
+                id="query"
+                type="search"
+                aria-label="Search by AWB or brand"
+                placeholder="Search AWB or brand"
+                maxlength="120"
+            /></label>
+            <div class="filter-row">
+              <label
+                >Status<select id="status">
+                  <option value="">All statuses</option>
+                </select></label
+              ><label
+                >Failure reason<select id="reason">
+                  <option value="">All reasons</option>
+                </select></label
+              >
+            </div>
+            <button type="submit" class="sr">Apply filters</button>
+          </form>
+          <div
+            id="queue-list"
+            class="queue-list"
+            aria-label="Shipment list"
+          ></div>
+          <div id="more-wrap" class="more-wrap" hidden>
+            <button type="button" id="load-more" class="button small">
+              Load more shipments
+            </button>
+          </div>
+          <div class="queue-footer">
+            <span class="pulse"></span
+            ><span id="updated">Waiting for shipments</span>
+          </div>
+        </section>
+        <section
+          class="card detail"
+          id="detail"
+          aria-labelledby="detail-heading"
+          tabindex="-1"
+        >
+          <div id="blank" class="blank">
+            <div class="parcel-art">
+              <img src="/static/mark.svg" alt="" width="54" height="54" />
+            </div>
+            <h2 id="detail-heading">Shipment workspace</h2>
+            <p>
+              Choose a shipment to see its conversation, timeline and recovery
+              actions.
+            </p>
+          </div>
+          <div id="case-pane" hidden>
+            <div class="detail-top">
+              <div>
+                <p class="eyebrow">SHIPMENT WORKSPACE</p>
+                <h2 id="case-awb"></h2>
+                <div class="tagline" id="case-sub"></div>
+              </div>
+              <span id="case-pill"></span>
+            </div>
+            <div class="owner">
+              <div>
+                <span class="owner-icon" aria-hidden="true">↔</span
+                ><span id="owner-text"></span>
+              </div>
+              <button id="takeover" type="button" class="button small"></button>
+            </div>
+            <div class="tabs" role="tablist" aria-label="Shipment information">
+              <button
+                id="tab-chat"
+                role="tab"
+                aria-selected="true"
+                aria-controls="chat-panel"
+              >
+                Conversation</button
+              ><button
+                id="tab-events"
+                role="tab"
+                aria-selected="false"
+                aria-controls="event-panel"
+                tabindex="-1"
+              >
+                Timeline
+              </button>
+            </div>
+            <section id="chat-panel" role="tabpanel" aria-labelledby="tab-chat">
+              <div id="messages" class="messages"></div>
+              <div class="compose" id="ops-composer" hidden>
+                <form id="reply-form">
+                  <label class="sr" for="reply">Reply to customer</label
+                  ><textarea
+                    id="reply"
+                    rows="2"
+                    maxlength="2000"
+                    placeholder="Write a reply as the desk agent…"
+                    required
+                  ></textarea
+                  ><button class="button primary" id="reply-send">
+                    Send reply
+                  </button>
+                </form>
+              </div>
+            </section>
+            <section
+              id="event-panel"
+              role="tabpanel"
+              aria-labelledby="tab-events"
+              hidden
+            >
+              <ol id="timeline" class="timeline"></ol>
+            </section>
+            <div class="detail-bottom">
+              <a
+                id="chat-link"
+                href="#"
+                class="thread-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                >Open customer chat <span aria-hidden="true">↗</span></a
+              ><span id="case-lang"></span>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer class="foot">
+        <span>Dellivery <b>·</b> NDR rescue pilot</span
+        ><span>Times shown in IST</span>
+      </footer>
+    </main>
+    <dialog id="auth">
+      <form id="auth-form">
+        <p class="eyebrow">OPERATIONS ACCESS</p>
+        <h2>Unlock recovery desk</h2>
+        <p class="muted">Enter your ops access token. It stays in this tab.</p>
+        <label
+          >Access token<input
+            id="auth-key"
+            type="password"
+            autocomplete="off"
+            required
+        /></label>
+        <p id="auth-error" role="status"></p>
+        <button class="button primary">Unlock desk</button>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light" />
+    <title>Delivery chat · Dellivery</title>
+    <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/common.js"></script>
+    <script defer src="/static/customer.js"></script>
+  </head>
+  <body class="customer-page">
+    <main class="phone">
+      <header class="chat-head">
+        <img src="/static/mark.svg" height="42" width="42" alt="" />
+        <div>
+          <h1>Dellivery</h1>
+          <p id="chat-caption">Delivery support</p>
+        </div>
+        <span class="chat-badge">DELIVERY CHAT</span>
+      </header>
+      <div class="customer-meta">
+        <span class="eyebrow">SHIPMENT</span
+        ><span id="cust-awb">Connecting…</span>
+      </div>
+      <div id="chat-notice" role="status" hidden></div>
+      <div
+        id="cust-messages"
+        class="messages customer-msg"
+        aria-label="Conversation"
+      ></div>
+      <form id="cust-form" class="customer-compose">
+        <label class="sr" for="cust-input">Message delivery support</label
+        ><textarea
+          id="cust-input"
+          rows="1"
+          maxlength="2000"
+          placeholder="Message delivery support…"
+          required
+          disabled
+        ></textarea
+        ><button
+          id="cust-send"
+          type="submit"
+          class="send"
+          aria-label="Send message"
+          disabled
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m4 4 17 8-17 8 3-7 8-1-8-1Z" />
+          </svg>
+        </button>
+      </form>
+      <button id="stop-closed" class="stop-closed" type="button" hidden>
+        Stop future messages
+      </button>
+      <p class="privacy-note" id="cust-hint">
+        You can type STOP at any time to opt out.
+      </p>
+    </main>
+  </body>
+</html>

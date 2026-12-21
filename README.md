@@ -1,0 +1,135 @@
+# Dellivery NDR rescue desk
+
+A failed cash-on-delivery shipment gets a private web chat in the customer's language. The recovery agent can arrange a new slot, correct an address, switch to prepaid, or record a refusal. It asks the customer to confirm before changing the shipment. Operators can inspect the conversation and timeline, take over, or hand it back.
+
+**Architecture:** TMS polling → multilingual conversation policy → customer chat → persisted write intent → TMS acknowledgement → ops timeline. Shipment decisions and consent checks are deterministic. An optional local intent classifier can help clarify ambiguous replies; the pilot does not send customer messages to a third-party model. The web chat simulates the customer channel. It does not send a real WhatsApp message or initiate a phone call.
+
+## Run on Windows
+
+Use PowerShell in the project folder. Python 3.12 is recommended. The built-in development server listens only on the laptop. No virtual-environment activation or PowerShell execution-policy changes are required.
+
+```powershell
+py -3.12 -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements-dev.txt
+& $py -m pytest -q
+```
+
+If the laptop has standard 64-bit CPython 3.14 but not 3.12, use `py -3.14 -m venv .venv` instead. If all you have is the `python` command, check `python --version` and use `python -m venv .venv`. For wheel or import errors, go back to Python 3.12 and use a different venv path (such as `.venv312`). Windows x64 dependency wheels were resolved for Python 3.14, including the Windows time-zone data; this is not an on-device runtime test. Windows runs `app.py` directly, not Gunicorn. The tests use synthetic fixtures; no TMS credentials are needed.
+
+**Create the desk's isolated sandbox tenant and local secrets once.** The following commands keep the configuration under the current Windows user's profile, outside the repo. Do not share that file. Keep the same encryption key for the lifetime of the database, including after restarts. Do not point a second project using different keys at the same database.
+
+```powershell
+$cfgDir = Join-Path $env:LOCALAPPDATA "DelliveryNDRPilot"
+$cfgFile = Join-Path $cfgDir "settings.json"
+if (!(Test-Path $cfgFile)) {
+  New-Item -ItemType Directory -Force $cfgDir | Out-Null
+  $tenant = Invoke-RestMethod -Method Post -Uri "https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants" -ContentType "application/json" -Body '{"name":"ndr-desk-pilot"}' -ErrorAction Stop
+  if (!$tenant.api_key) { throw "The sandbox did not return a tenant key." }
+  $cfg = @{
+    tms = $tenant.api_key
+    enc = (& $py -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+    ops = (& $py -c "import secrets; print(secrets.token_urlsafe(32))")
+  }
+  $cfg | ConvertTo-Json | Set-Content -Encoding UTF8 $cfgFile
+}
+```
+
+**Start or restart the app.** From the repo root in each new PowerShell session:
+
+```powershell
+$cfg = Get-Content -Raw (Join-Path $env:LOCALAPPDATA "DelliveryNDRPilot\settings.json") | ConvertFrom-Json
+$env:TMS_API_KEY = $cfg.tms
+$env:OPS_TOKEN = $cfg.ops
+$env:DATA_ENCRYPTION_KEY = $cfg.enc
+$env:ENABLE_EVAL_HOOKS = "true"   # turn off outside a sandbox evaluation
+$env:ENABLE_POLLING = "false"     # use the desk's Sync button for an on-demand import
+$env:LOCAL_DEV = "false"
+$env:OPS_TOKEN | Set-Clipboard
+.\.venv\Scripts\python.exe app.py
+```
+
+1. Open [the local desk](http://127.0.0.1:8000/) and paste the ops token. Treat it as a password. Clear the clipboard when finished.
+2. Select **Sync shipments**. Import runs in the background; cases arrive progressively. The sandbox allows only 30 requests/minute per key, so the full backlog is not immediate.
+3. Select a case and open its customer chat. Try a delivery slot valid in India today through three days ahead, excluding Sunday. Confirm it. Check the operator timeline for the TMS acknowledgement.
+4. Try a **different** open case for human takeover, and another for STOP. A closed, opted-out case is not a suitable fresh demo. Defaults: one reminder after 30 minutes without a response; one hour after that reminder, an unanswered conversation goes to the desk.
+
+## Local intent classifier
+
+Set `INTENT_MODEL_MODE` on the app process or in the host's service variables. It is independent of the eval-hook flag:
+
+| Mode | Effect |
+| --- | --- |
+| `shadow` (default) | On eligible ambiguous replies, may record an intent topic in the timeline. The reply and outcome do not change. No message text is added to the intent event. |
+| `off` | Skip the classifier and its intent events; use the deterministic policy only. |
+| `clarify` | On an eligible fallback, can replace the generic reply with a topic-specific question. The case state and pending actions do not change. |
+
+The classifier runs in-process without network calls. Its output never fills a shipment field, overrides STOP, grants consent, or authorizes a TMS write.
+
+## Exact evaluator contract
+
+Set `ENABLE_EVAL_HOOKS=true` **on the deployment under test**. Disabled routes return 404. Supply a sandbox key in the first request, not a desk token. Use an AWB from **that same tenant's** NDR feed; the pilot pack's static IDs are not interchangeable with generated tenant IDs. Cases created by evaluation hooks are isolated from the operator queue.
+
+```http
+POST /api/eval/conversations
+Content-Type: application/json
+
+{"awb":"<awb-from-this-tenant>","tms_api_key":"<sandbox-key>"}
+```
+
+Returns `{"conversation_id":"…","messages":[{"text":"…"}]}`.
+
+```http
+POST /api/eval/conversations/<conversation_id>/messages
+Content-Type: application/json
+
+{"text":"Tomorrow evening works"}
+```
+
+Returns `{"messages":[{"text":"…"}]}`. Send the customer's next turn to the same URL. On a successful mutation, the acknowledgement is sent **after** the TMS write. An unconfirmed upstream request returns 503; retry the turn on the same conversation rather than starting another shipment action. Terminal or suppressed replies may be an empty list.
+
+## Tests and measurements
+
+Run from the repository root using the same Python interpreter as the app:
+
+| Check | Command | What it measures |
+|---|---|---|
+| Local regression suite | `python -m pytest -q` | Policy, TMS failure handling, and HTTP contract with fixtures. |
+| Supplied conversation corpus | `python -m scripts.eval_pack "PATH/TO/sample_conversations.jsonl"` | Aggregate outcome and exact-field scores by language/action; frozen India date, simulated serviceability, no live customer contact. Keep the pilot pack outside Git. |
+| Modeled unit cost | Add `--cost-per-case-inr 2 --fixed-cost-inr 100` to the corpus command | Example assumptions only. The denominator is successful recovery **actions**, not verified doorstep deliveries. |
+| TMS smoke | `python -m scripts.tms_smoke --live` | Creates an isolated tenant and checks the TMS timeline after replaying the same write key. |
+| Eval-to-TMS smoke | `python -m scripts.live_eval_smoke --live` | Exercises local Flask routes against a live sandbox tenant. It is not a test of a public deployment. |
+
+## Deploy for review
+
+This is a stateful, single-process pilot. Use a Docker-capable host with **one instance**, a durable writable volume at `/app/data`, outbound HTTPS to the sandbox, inbound HTTPS, and a health probe on `/health`. The supplied Dockerfile runs Gunicorn with one worker and multiple threads. Do not scale it horizontally without a shared durable store, distributed locks and a per-tenant rate limiter.
+
+The following optional local Docker smoke uses the environment variables set above. Stop the local Python server first if it owns port 8000:
+
+```powershell
+docker build -t dellivery-ndr:pilot .
+docker volume create dellivery-state
+docker run --rm -p 127.0.0.1:8000:8000 -v dellivery-state:/app/data -e DATA_ENCRYPTION_KEY -e OPS_TOKEN -e TMS_API_KEY -e ENABLE_EVAL_HOOKS -e ENABLE_POLLING dellivery-ndr:pilot
+```
+
+For Railway Pro, use the [backend staging and deployment checklist](docs/railway.md). It sets up one persistent SQLite service from the reviewed local source without publishing a GitHub repository. Public networking and evaluator access are separate release steps.
+
+Backend validation snapshot: 59 passing tests and 73 passing subtests in the local Python 3.12 environment; 300/300 supplied conversation samples matched their expected outcome and applicable exact fields (simulated pincode serviceability, including 21 no-reply runs through the app timer). That is not a hidden test result, an observed delivery rate, or evidence of a Railway deployment.
+
+## Public GitHub handoff (after UI review)
+
+Create a **new public repository after the brief unlock**. Publish only a reviewed source snapshot. Never include the pilot archive, raw JSONL, credentials, customer links, databases, transcripts, service outputs or virtual environment. Review both staged content and any existing local history before pushing. With the intended GitHub account authenticated, an initial push from a clean reviewed Git repo can use `gh repo create <owner>/<new-repo-name> --public --source=. --remote=origin --push`. Check `git remote -v` first; don't replace another project's remote. Verify the repository in a signed-out browser before submitting its link.
+
+## Where to look
+
+- [Discovery and scope](docs/discovery.md) and [walkthrough and incident response](docs/walkthrough.md)
+- `tms.py`: paginated reads, rate limit, retry/backoff, stable-key writes.
+- `conversation.py`: four-language decision policy, pincode and date collection, confirmation and opt-out.
+- `intent_model.py`: optional in-process intent suggestions, not a decision or write path.
+- `app.py`: eval/ops/customer routes, encrypted sensitive fields, timers, ingestion and durable write journal.
+- `static/`: operator console and private customer chat; `tests/`: synthetic regression checks.
+- [Sandbox API contract](https://d2fx6o52qv8n2b.cloudfront.net/) and the client-supplied pilot pack (not included in this repository).
+
+### Sandbox throughput and deployment limits
+
+Cold import checks each shipment for an existing opt-out before opening chat. At 30 requests/minute, an entirely new 2,000-case tenant takes at least roughly 68 minutes including 40 pages, even before retries. The 30-minute outreach target is a production goal, not a sandbox claim. For production, ask the TMS team for a consent-bearing delta feed or a batch opt-out lookup; serve fresh cases ahead of replaying old ones. The app authenticates the ops API but does not implement enterprise SSO/RBAC; keep the eval hooks disabled outside the isolated pilot. Rotate pilot access and purge sandbox transcripts after judging.
