@@ -168,25 +168,31 @@ export function closePopover(trigger,panel,{restoreFocus=true}={}) {
   if(restoreFocus)trigger.focus({preventScroll:true});
 }
 
-let inTheme=null, themeEpoch=0;
+let activeInk=null;
 export function changeTheme(eventOrButton,apply) {
   if(typeof apply!=="function")throw Error("A theme update callback is required");
-  const epoch=++themeEpoch, root=document.documentElement, button=eventOrButton?.currentTarget??eventOrButton;
-  const rect=button?.getBoundingClientRect?.();
-  const x=eventOrButton?.detail && Number.isFinite(eventOrButton.clientX)?eventOrButton.clientX:(rect?rect.left+rect.width/2:innerWidth/2);
-  const y=eventOrButton?.detail && Number.isFinite(eventOrButton.clientY)?eventOrButton.clientY:(rect?rect.top+rect.height/2:0);
-  if(inTheme){const prev=inTheme;inTheme=null;prev.skipTransition?.();root.classList.remove("dxm-theme");}
-  if(calm() || typeof document.startViewTransition!=="function"){apply();return;}
-  root.style.setProperty("--dxm-tx",x+"px");root.style.setProperty("--dxm-ty",y+"px");
-  root.style.setProperty("--dxm-tr",Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)))+"px");
-  root.classList.add("dxm-theme");
-  let applied=false;const commit=()=>{if(!applied && epoch===themeEpoch){applied=true;apply();}};
-  try{
-    const t=document.startViewTransition(commit);inTheme=t;
-    const end=()=>{if(inTheme===t){inTheme=null;root.classList.remove("dxm-theme");}};
-    t.finished.then(end,end);t.updateCallbackDone?.catch(()=>{});
-  }catch{root.classList.remove("dxm-theme");commit();}
+  activeInk?.();                 // Interrupt only the drawing, never the input.
+  apply();                       // The new theme and pressed state are immediately truthful.
+  if(calm() || globalThis.matchMedia?.("(forced-colors: active)")?.matches) return;
+  const button=eventOrButton?.currentTarget??eventOrButton, rect=button?.getBoundingClientRect?.();
+  const pointer=eventOrButton?.detail>0;
+  const x=pointer&&Number.isFinite(eventOrButton.clientX)?eventOrButton.clientX:rect?rect.left+rect.width/2:innerWidth/2;
+  const y=pointer&&Number.isFinite(eventOrButton.clientY)?eventOrButton.clientY:rect?rect.top+rect.height/2:0;
+  const radius=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)));
+  const veil=span("dxm-ink-veil"),wave=span("dxm-ink-wave");
+  veil.setAttribute("aria-hidden","true");veil.inert=true;veil.append(wave);
+  Object.assign(wave.style,{left:x+"px",top:y+"px",width:2*radius+"px",height:2*radius+"px"});
+  document.body.append(veil);
+  let animation;
+  const finish=()=>{veil.remove();if(activeInk===stop)activeInk=null;};
+  const stop=()=>{animation?.cancel();finish();};activeInk=stop;
+  animation=play(wave,[
+    {transform:"translate(-50%,-50%) scale(.015)",opacity:1},
+    {transform:"translate(-50%,-50%) scale(.58)",opacity:.92,offset:.55},
+    {transform:"translate(-50%,-50%) scale(1.04)",opacity:0}
+  ],350,finish);
 }
+
 export function revealContent(el) {
   return play(el,[{opacity:.54,transform:"translateY(4px)"},{opacity:1,transform:"none"}],190);
 }

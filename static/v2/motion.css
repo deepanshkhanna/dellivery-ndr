@@ -48,10 +48,6 @@
   .dxm-block::after { animation:dxm-wash 1050ms ease-in-out 3; }
   @keyframes dxm-sweep { from{transform:translateX(-105%)} to{transform:translateX(270%)} }
   @keyframes dxm-wash { from{transform:translateX(-105%)} to{transform:translateX(105%)} }
-  html.dxm-theme::view-transition-old(root) {animation:none;mix-blend-mode:normal;}
-  html.dxm-theme::view-transition-new(root) {animation:dxm-ink 300ms cubic-bezier(.23,.8,.2,1) both;mix-blend-mode:normal;}
-  html.dxm-theme::view-transition-group(root) {animation-duration:300ms;}
-  @keyframes dxm-ink { from{clip-path:circle(0px at var(--dxm-tx) var(--dxm-ty))} to{clip-path:circle(var(--dxm-tr) at var(--dxm-tx) var(--dxm-ty))} }
 }
 @media (prefers-reduced-motion:reduce) {
   .dxm-pending { transition:none; }
@@ -61,4 +57,10 @@
   .dxm-track { border:1px solid currentColor; } .dxm-slug { background:Highlight; }
   .dxm-block { border:1px solid GrayText; } .dxm-case-flight{display:none;}
 }
-
+/* Colour-only ink: no snapshot of the document and no hit-testing overlay. */
+.dxm-ink-veil {position:fixed;inset:0;overflow:hidden;contain:strict;z-index:100;pointer-events:none;user-select:none;}
+.dxm-ink-wave {position:absolute;display:block;pointer-events:none;border-radius:50%;transform-origin:center;
+  --ink:var(--ds-action,#18533d);
+  background:radial-gradient(circle closest-side,transparent 0 62%,color-mix(in srgb,var(--ink) 7%,transparent) 78%,color-mix(in srgb,var(--ink) 23%,transparent) 94%,color-mix(in srgb,var(--ink) 9%,transparent) 97.5%, transparent 100%);}
+html[data-theme=dark] .dxm-ink-wave {--ink:var(--ds-lime,#d7f072);}
+@media (prefers-reduced-motion:reduce),(forced-colors:active){.dxm-ink-veil{display:none;}}

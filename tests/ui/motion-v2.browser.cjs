@@ -41,12 +41,27 @@ const shell='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/
   const t=p.locator("#filter"), panel=p.locator("#menu");await t.focus();await p.keyboard.press("Enter");await panel.waitFor();
   assert.equal(await panel.getAttribute("data-dxm-side"),"above"); await p.keyboard.press("Escape");await panel.waitFor({state:"hidden"});assert.equal(await t.evaluate(el=>el===document.activeElement),true);
   await t.evaluate(el=>{el.style.top="16px";el.style.bottom="auto";}); await t.click();assert.equal(await panel.getAttribute("data-dxm-side"),"below");await p.keyboard.press("Escape");
+  // Colour changes are real immediately; geometry is only an inert decoration.
+  const burst=await p.evaluate(()=>{
+    let count=0;const b=document.querySelector("#action");document.documentElement.dataset.theme="light";
+    for(let n=0;n<8;n++)motion.changeTheme(b,()=>{
+      count++;document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";
+    });
+    const ink=document.querySelector(".dxm-ink-veil");
+    return [count,document.documentElement.dataset.theme,document.querySelectorAll(".dxm-ink-veil").length,ink.inert,getComputedStyle(ink).pointerEvents];
+  });assert.deepEqual(burst,[8,"light",1,true,"none"]);
+  await p.evaluate(()=>{const b=document.querySelector("#action");window.themeSwitches=0;b.onclick=e=>motion.changeTheme(e,()=>window.themeSwitches++);});
+  const action=p.locator("#action");await action.focus();
+  for(let n=0;n<4;n++){await p.keyboard.press("Enter");await p.waitForTimeout(35);}
+  const box=await action.boundingBox();
+  for(let n=0;n<4;n++){await p.mouse.click(box.x+box.width/2,box.y+box.height/2);await p.waitForTimeout(35);}
+  await p.waitForFunction(()=>window.themeSwitches===8&&!document.querySelector(".dxm-ink-veil"));
   await p.setViewportSize({width:390,height:844});await p.emulateMedia({reducedMotion:"reduce"});
   const reduced=await p.evaluate(()=>{
     const k=document.querySelector("#kpi"),b=document.querySelector("#action");motion.setMetric(k,9.9,"9.9%");
     const done=motion.beginPending(b,"Checking");const staticBar=getComputedStyle(b.querySelector(".dxm-slug")).animationName;done();
     let applied=0;motion.changeTheme(b,()=>{document.documentElement.dataset.theme="dark";applied++;});
-    return [k.textContent,k.querySelectorAll(".dxm-digit").length,staticBar,applied,document.documentElement.scrollWidth<=innerWidth];
-  });assert.deepEqual(reduced,["9.9%",0,"none",1,true]);assert.deepEqual(errors,[]);console.log("PASS: installed Chrome rendered v2 motion primitives; request-state cleanup, changed digits only, real painted handoff, menu placement/Escape and reduced motion.");
+    return [k.textContent,k.querySelectorAll(".dxm-digit").length,staticBar,applied,document.querySelector(".dxm-ink-veil")===null,document.documentElement.scrollWidth<=innerWidth];
+  });assert.deepEqual(reduced,["9.9%",0,"none",1,true,true]);assert.deepEqual(errors,[]);console.log("PASS: installed Chrome rendered v2 motion primitives; request-state cleanup, changed digits only, real painted handoff, menu placement/Escape and reduced motion.");
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
