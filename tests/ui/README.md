@@ -1,60 +1,30 @@
-# Recovery desk UI integration test
+# UI v2 verification
 
-From the repository root, activate the Python environment containing the app's
-dependencies (`pip install -r requirements.txt`). Then:
+Run from the repository root with Python dependencies installed in the repo's virtual environment and Node 18.17 or later. Fixture dates are frozen, databases temporary and all HTTP traffic is loopback. Tests never use the user's running demo or a hosted TMS.
 
-```sh
-cd tests/ui
-npm ci
-npm test
-```
-
-Requires Node 18+ and Python 3.11+. Set `PYTHON` to an interpreter path if the
-activated Python isn't found as `python3` (`python` on Windows).
-
-The tests load the actual Flask HTML routes and their linked JavaScript in
-JSDOM, and send UI requests through Flask's HTTP test client with a temporary
-SQLite database. Two synthetic NDRs exercise authentication, live metrics,
-reason filtering, takeover, a desk reply, the customer's private chat link,
-STOP during human control, the write-back timeline and desk locking. It does
-not need a sandbox tenant/key, real customer data, external network calls at
-test time, or a browser install. JSDOM verifies DOM actions, not rendered
-pixels or device layout.
-
-The reliability fixture additionally checks a transport write that committed
-without returning an acknowledgment, explicit safe replay, a read-only
-transport observation, honest empty/unknown metrics, error announcements and
-long Tamil text in the two views. It verifies invalid credentials and stale
-links, authenticated takeover, and STOP. Simulated acknowledgment is not
-evidence of hosted latency, a live TMS effect, or delivery to a customer.
-
-The same check exercises loading and motion semantics: disabled and accessible
-progress only during a pending request, stale case responses ignored, keyboard
-filter disclosure with viewport placement logic, theme preference persistence,
-and KPI changes from actual fixture data with a reduced-motion fallback. Mocked
-geometry and animation callbacks are not claims about rendered pixels or timing.
-
-
-## Installed Chrome or Edge
-
-This is a separate rendering check. It starts a temporary Flask fixture on loopback,
-uses synthetic cases only, then stops the servers. It never contacts the real TMS.
-It holds only selected browser requests to prove pending animations; production
-receives no artificial delay.
-
-From the repository root on Windows, using an installed Chrome executable:
+## Default CI gate
 
 ```powershell
 $env:PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
-$env:BROWSER_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-$env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
-$pw = Join-Path $env:TEMP 'dellivery-playwright-check'
-npm.cmd install --prefix $pw --ignore-scripts --no-save --no-package-lock playwright-core@1.58.2
-$env:PLAYWRIGHT_MODULE = Join-Path $pw 'node_modules\playwright-core'
-node tests/ui/visual.cjs
+npm.cmd ci --prefix tests/ui
+npm.cmd test --prefix tests/ui
 ```
 
-Set `SCREENSHOTS_DIR` to a private directory if you want the synthetic light desk,
-dark desk, and mobile chat captures. A pass checks both filter placements,
-per-digit motion, skeleton handoffs, reduced motion, genuine progress controls,
-and the guarded one-write replay. It is not a production performance benchmark.
+On Linux/macOS use `PYTHON=.venv/bin/python npm test --prefix tests/ui` after installing test dependencies. npm only supplies the development HTML parser; no new browser runtime is shipped.
+
+- `api-v2.test.mjs` tests public request/response shapes, headers and scopes, errors, abort and no silent retry.
+- `flask-v2.test.mjs` starts the actual Flask app with a fake carrier, checks the shipped HTML and linked assets, then uses the same v2 API client as the desk. It covers pagination, authentication, human takeover, a long Tamil message, operator reply, STOP, lost-after-commit, read-only review, explicit same-key retry with one carrier effect, truthful metrics, 202 sync queueing, and invalid links. This is a functional HTTP test, not a pixel test.
+
+The retired v1 DOM tests and screenshots are reproducible at local branch `backup/ui-before-redesign-20261222`; the v2 test entry point never runs them.
+
+## Installed-browser gate, separate from CI
+
+Set `PYTHON` as above, `BROWSER_PATH` to an installed Chrome or Edge binary, and `PLAYWRIGHT_MODULE` to the absolute path of the locally reviewed `playwright-core` package. The harness intentionally does not download a browser. Then:
+
+```powershell
+npm.cmd run test:browser --prefix tests/ui
+```
+
+The compatibility entry `node tests/ui/visual.cjs` runs the same three suites. The desk and customer checks exercise the actual pages through a separate synthetic Flask backend. The motion check uses an isolated HTML fixture to permit deterministic placement, module timing and reduced-motion verification; it is not a promise of typical latency on Railway.
+
+For screenshots set `SCREENSHOTS_DIR` to a private directory (desk) and `CUSTOMER_CAPTURE` to a private PNG file (mobile). Never capture a real customer or access token, or commit raw screenshots to Git. Screenshot evidence is static; rely on rendered/interaction checks or an explicitly labeled recording for motion.

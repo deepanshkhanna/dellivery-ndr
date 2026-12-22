@@ -2,10 +2,11 @@
   "name": "dellivery-ndr-ui-check",
   "private": true,
   "scripts": {
-    "test": "node integrated.cjs && node reliability.cjs"
+    "test": "node --test api-v2.test.mjs flask-v2.test.mjs",
+    "test:browser": "node visual.cjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=18.17"
   },
   "devDependencies": {
     "jsdom": "26.1.0"
