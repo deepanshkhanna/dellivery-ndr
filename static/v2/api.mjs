@@ -1,13 +1,15 @@
 // Same-origin wire adapter. The UI owns drafts, focus, polling and explicit retry.
 export class ApiError extends Error {
-  constructor(status, message, uncertainWrite = false) {
+  constructor(status, message, uncertainWrite = false, carrierUnconfirmed = false) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.uncertainWrite = uncertainWrite;
+    this.carrierUnconfirmed = carrierUnconfirmed;
   }
 }
 
+const carrierPending = "TMS couldn't confirm the operation; please retry.";
 const knownErrors = new Map([
   ["Configure TMS_API_KEY before syncing.", "The server needs a sandbox key before it can sync."],
   ["Take over an open case first.", "Take over the open case before sending a reply."],
@@ -15,7 +17,7 @@ const knownErrors = new Map([
   ["Case has closed.", "This case has closed. Refresh its details."],
   ["Resolve the uncertain TMS action manually before returning the case.", "This case needs desk review before it can be released."],
   ["Refund and discount messages are not permitted in this pilot.", "Refund and discount messages are not permitted in this pilot."],
-  ["TMS couldn't confirm the operation; please retry.", "The carrier update is unconfirmed. Check the latest state before retrying."],
+  [carrierPending, "The carrier update is unconfirmed. Check the latest state before retrying."],
 ]);
 
 const statusCopy = new Map([
@@ -95,8 +97,10 @@ export function createDeskApi({ getOpsToken = () => "", fetchImpl = globalThis.f
     }
     if (!response.ok) {
       const unknown = writing && (response.status >= 500 || response.status === 408);
+      // A lost HTTP response is not evidence that the carrier rejected a write.
+      const carrierRetry = writing && !ops && response.status === 503 && value?.error === carrierPending;
       throw new ApiError(response.status, knownErrors.get(value?.error) ?? statusCopy.get(response.status) ??
-        (unknown ? "The request could not be confirmed. Check the latest state before retrying." : "The service did not return the requested data."), unknown);
+        (unknown ? "The request could not be confirmed. Check the latest state before retrying." : "The service did not return the requested data."), unknown, carrierRetry);
     }
     if (!value || typeof value !== "object" || Array.isArray(value) || !accepts(value)) {
       throw new ApiError(response.status, "The server returned an unreadable response.", writing);

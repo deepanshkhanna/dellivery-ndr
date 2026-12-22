@@ -2,6 +2,9 @@ import { createDeskApi } from "./api.mjs";
 import { beginPending, changeTheme, showSkeleton } from "./motion.mjs";
 const copy = {
     en: {
+      recorded: "Your message is in this conversation. You don't need to send it again.",
+      fresh: "Write a new message",
+      discarded: "The previous message was not resent. Check the conversation before writing a new one.",
       title: "Delivery support",
       caption: "Dellivery customer care",
       brand: "Brand",
@@ -51,6 +54,9 @@ const copy = {
       system: "Delivery support",
     },
     hinglish: {
+      recorded: "Aapka message chat mein aa gaya hai. Ise dobara bhejne ki zaroorat nahi hai.",
+      fresh: "Naya message likhein",
+      discarded: "Pichhla message dobara nahi bheja gaya. Naya message likhne se pehle chat dekh lein.",
       title: "Delivery help",
       caption: "Dellivery customer care",
       brand: "Brand",
@@ -99,6 +105,9 @@ const copy = {
       system: "Delivery support",
     },
     hi: {
+      recorded: "आपका संदेश बातचीत में दर्ज है। इसे दोबारा भेजने की ज़रूरत नहीं है।",
+      fresh: "नया संदेश लिखें",
+      discarded: "पिछला संदेश दोबारा नहीं भेजा गया। नया संदेश लिखने से पहले बातचीत देख लें।",
       title: "डिलीवरी सहायता",
       caption: "Dellivery ग्राहक सेवा",
       brand: "ब्रांड",
@@ -146,6 +155,9 @@ const copy = {
       system: "डिलीवरी सहायता",
     },
     ta: {
+      recorded: "உங்கள் செய்தி உரையாடலில் உள்ளது. அதை மீண்டும் அனுப்ப வேண்டியதில்லை.",
+      fresh: "புதிய செய்தியை எழுதவும்",
+      discarded: "முந்தைய செய்தி மீண்டும் அனுப்பப்படவில்லை. புதிய செய்தியை எழுதும் முன் உரையாடலைப் பார்க்கவும்.",
       title: "டெலிவரி உதவி",
       caption: "Dellivery வாடிக்கையாளர் சேவை",
       brand: "பிராண்ட்",
@@ -216,11 +228,15 @@ export function reconcileTurn(turn, snapshot){
   if(!turn) return "none";
   if(terminal.has(snapshot.status) && !(turn.stop && snapshot.status==="opted_out")) return "settled";
   const events=snapshot.messages;
-  if(!turn.prefix.every((item,i)=>events[i] && fingerprint(events[i])===item)) return "changed";
+  if(!turn.prefix.every((item,i)=>events[i] && fingerprint(events[i])===item)) return "checking";
   const newer=events.slice(turn.prefix.length);
-  if(!newer.length) return "retry";
+  if(!newer.length) return turn.carrierUnconfirmed ? "retry" : "checking";
   if(!customerRoles.has(newer[0].role)||newer[0].text!==turn.text||newer.slice(1).some(m=>customerRoles.has(m.role))) return "changed";
-  return newer.slice(1).some(m=>supportRoles.has(m.role)) ? "settled" : "retry";
+  if(newer.slice(1).some(m=>supportRoles.has(m.role))) return "settled";
+  // Human-owned cases may record a normal customer turn without an assistant reply.
+  // Retrying that turn duplicates the human inbox entry, not a carrier operation.
+  if(turn.carrierUnconfirmed) return "retry";
+  return turn.stop ? "checking" : "recorded";
 }
 
 export function startChat(){
@@ -231,6 +247,7 @@ export function startChat(){
   const tr=()=>copy[lang], closed=()=>terminal.has(snapshot?.status);
   const canWrite=()=>!!snapshot&&!invalid&&!closed()&&!needsRead&&!sending&&!pending&&!readFailed;
   const canRetry=()=>!!pending && pending.decision==="retry" && !readBusy&&!sending&&!readFailed&&!needsRead&&!invalid && Date.now()>=pending.allowedAt;
+  const canStartFresh=()=>pending?.decision==="checking" && !pending.stop && !readBusy&&!sending&&!readFailed&&!needsRead&&!invalid&&!closed();
   const canStop=()=>!!snapshot&&!invalid&&!sending&&snapshot.status!=="opted_out";
   const speak=()=>{
     const t=tr(), s=snapshot?.status;
@@ -245,7 +262,7 @@ export function startChat(){
     el("cust-form").setAttribute("aria-busy",String(sending));text("cust-hint",closed()?t.end:invalid?"":t.hint);
     el("chat-refresh").setAttribute("aria-label",t.check);el("chat-refresh").title=t.check;
     el("chat-refresh").disabled=invalid||sending||readBusy;el("chat-check").disabled=el("chat-refresh").disabled;
-    text("chat-check",t.check);text("chat-retry",t.retry);text("stop-closed",t.stop);
+    text("chat-check",t.check);text("chat-retry",t.retry);text("chat-new",t.fresh);text("stop-closed",t.stop);
     hidden("stop-closed",!canStop());el("stop-closed").disabled=!canStop();
     hidden("cust-form",closed()||invalid);
     hidden("chat-loading",!!snapshot||invalid||readFailed);el("chat-loading").querySelector("p").textContent=t.opening;
@@ -254,6 +271,7 @@ export function startChat(){
     hidden("chat-starters",!starters);text("chat-draft-address",t.address);text("chat-draft-time",t.time);
     const note=invalid?"invalid":readFailed?"reconnect":pending?.decision==="changed"?"changed":pending?.stop&&s==="opted_out"?"stopUncertain":pending?"uncertain":needsRead&&snapshot?"sync":errorKey;
     hidden("chat-receipt",!note);text("chat-notice",t[note]||"");hidden("chat-check",invalid||!note||sending);
+    hidden("chat-new",!canStartFresh());el("chat-new").disabled=!canStartFresh();
     hidden("chat-retry",pending?.decision!=="retry"||invalid||readFailed);el("chat-retry").disabled=!canRetry();
   };
   function renderMessages(){
@@ -295,9 +313,22 @@ export function startChat(){
     speak();
     try{
       const next=await api.getCustomer(token); if(mine!==epoch) return;
+      // The customer transcript is append-only. A lagging read must not hide a confirmed
+      // message or undo opt-out; keep the last verified view until a fresh read succeeds.
+      const samePrefix=latest.every((m,i)=>next.messages[i] && fingerprint(m)===fingerprint(next.messages[i]));
+      if(snapshot && (!samePrefix || (snapshot.status==="opted_out" && next.status!=="opted_out"))){
+        needsRead=true;readFailed=true;return;
+      }
       snapshot=next;lang=Object.hasOwn(copy,next.language)?next.language:"en";document.documentElement.lang=tags[lang];
       renderMessages();needsRead=false;readFailed=false;
-      if(pending){pending.decision=reconcileTurn(pending,next); if(pending.decision==="settled") clearPending();}
+      if(pending){
+        const decision=reconcileTurn(pending,next);
+        pending.decision=decision;
+        if(decision==="settled" || decision==="recorded" || decision==="changed"){
+          clearPending();
+          errorKey=decision==="settled" ? "" : decision;
+        }
+      }
       if(closed()&&!pending) input.value="";
       if(handoff){handoff(log);handoff=null;}
     }catch(e){
@@ -320,7 +351,7 @@ export function startChat(){
       if([401,403,404].includes(e.status)) invalidate();
       else if(e.status===409){clearPending();needsRead=true;errorKey="sync";}
       else if(e.uncertainWrite){
-        pending=turn;pending.decision="wait";pending.allowedAt=Date.now()+(e.status===503?2000:0);needsRead=true;
+        pending=turn;pending.carrierUnconfirmed=e.carrierUnconfirmed===true;pending.decision="wait";pending.allowedAt=Date.now()+(e.status===503?2000:0);needsRead=true;
         window.setTimeout(speak,Math.max(0,pending.allowedAt-Date.now()));
       }else errorKey=e.status===429?"limited":"rejected";
     }finally{sending=false;busyDone?.();busyDone=null;speak();}
@@ -328,9 +359,27 @@ export function startChat(){
     if(canWrite()&&intent==="send"&&!errorKey) input.focus({preventScroll:true});
   }
   el("cust-form").addEventListener("submit",e=>{e.preventDefault();submit(input.value);});
-  input.addEventListener("input",()=>{speak();input.style.height="auto";input.style.height=Math.min(100,input.scrollHeight)+"px";});
+  function syncDraft(event){
+    // HTML maxlength counts UTF-16 units. Flask and the API adapter count code points.
+    // Keep the native cap as a cheap upper bound and never split a valid surrogate pair.
+    if(!event.isComposing && input.value.length>1500){
+      const points=Array.from(input.value);
+      if(points.length>1500){
+        const start=input.selectionStart,end=input.selectionEnd;
+        input.value=points.slice(0,1500).join("");
+        input.setSelectionRange(Math.min(start,input.value.length),Math.min(end,input.value.length));
+      }
+    }
+    speak();input.style.height="auto";input.style.height=Math.min(100,input.scrollHeight)+"px";
+  }
+  input.addEventListener("input",syncDraft);
+  input.addEventListener("compositionend",syncDraft);
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&canWrite()&&input.value.trim()){e.preventDefault();el("cust-form").requestSubmit();}});
   for(const id of ["chat-refresh","chat-check"])el(id).addEventListener("click",()=>{errorKey="";refresh();});
+  el("chat-new").onclick=()=>{
+    if(!canStartFresh())return;
+    clearPending();input.value="";errorKey="discarded";speak();input.focus();
+  };
   el("chat-retry").onclick=()=>pending&&submit(pending.text,"retry");
   el("stop-closed").onclick=()=>submit("STOP","stop");
   for(const [id,key] of [["chat-draft-address","addressDraft"],["chat-draft-time","timeDraft"]]){

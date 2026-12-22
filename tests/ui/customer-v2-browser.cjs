@@ -59,7 +59,8 @@ const headers={Authorization:"Bearer "+appToken,"Content-Type":"application/json
     await send("Hello team");await page.waitForFunction(()=>document.querySelector("#cust-messages").textContent.includes("Hello team"));
     await page.locator("#stop-closed").click();await page.waitForFunction(()=>document.querySelector("#cust-status").textContent==="Chat stopped");
     assert(await page.locator("#cust-form").isHidden());assert(await page.locator("#stop-closed").isHidden());
+    await require("./customer-v2-recovery.cjs")({page,origin,ops,info,open,send});
     const unavailable=await page.goto(origin+"/chat/unknown-link");assert.equal(unavailable.status(),404);
-    assert.equal(await page.locator("#cust-input").count(),0);assert.deepEqual(errors,[]);console.log("PASS: actual Chrome + isolated Flask; 4 languages, mobile fit, draft-only prompts, unknown write → explicit retry → one effect, takeover + STOP, invalid link, theme and no remote requests.");
+    assert.equal(await page.locator("#cust-input").count(),0);assert.deepEqual(errors,[]);console.log("PASS: actual Chrome + isolated Flask; 4 languages, mobile fit, draft-only prompts, unknown write → explicit retry → one effect, takeover + STOP, lost customer acknowledgement, concurrent update, stale read, explicit new draft, Unicode length, invalid link, theme and no remote requests.");
   }finally{if(browser)await browser.close();child.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

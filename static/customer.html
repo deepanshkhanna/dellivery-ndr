@@ -25,11 +25,11 @@
   <div class="cc-reader" id="chat-scroll" tabindex="0" aria-label="Conversation">
     <div id="chat-loading"><span></span><span></span><span></span><p>Opening your conversation.</p></div>
     <section id="cust-messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></section>
-    <aside id="chat-receipt" class="cc-receipt" hidden><div class="cc-receipt-label"><i aria-hidden="true"></i><span id="receipt-label">Delivery support</span></div><p id="chat-notice" role="status"></p><div class="cc-actions"><button id="chat-check" type="button">Check status</button><button id="chat-retry" type="button" hidden>Retry same message</button></div></aside>
+    <aside id="chat-receipt" class="cc-receipt" hidden><div class="cc-receipt-label"><i aria-hidden="true"></i><span id="receipt-label">Delivery support</span></div><p id="chat-notice" role="status"></p><div class="cc-actions"><button id="chat-check" type="button">Check status</button><button id="chat-retry" type="button" hidden>Retry same message</button><button id="chat-new" type="button" hidden>Write a new message</button></div></aside>
   </div>
   <footer class="cc-compose">
     <div id="chat-starters" class="cc-suggestions" hidden><button id="chat-draft-address" type="button">Change address</button><button id="chat-draft-time" type="button">Choose another delivery time</button></div>
-    <form id="cust-form"><label for="cust-input" class="cc-sr" id="cust-label">Message delivery support</label><textarea id="cust-input" rows="1" maxlength="1500" dir="auto" enterkeyhint="send" placeholder="Write a message." aria-describedby="cust-hint" required disabled></textarea><button id="cust-send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 17-8-6 16-3.5-6.3L3 12Zm7.5 1.7L20 4"/></svg></button></form>
+    <form id="cust-form"><label for="cust-input" class="cc-sr" id="cust-label">Message delivery support</label><textarea id="cust-input" rows="1" maxlength="3000" dir="auto" enterkeyhint="send" placeholder="Write a message." aria-describedby="cust-hint" required disabled></textarea><button id="cust-send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 17-8-6 16-3.5-6.3L3 12Zm7.5 1.7L20 4"/></svg></button></form>
     <div class="cc-hints"><small id="cust-hint">Type STOP to stop future messages.</small><button type="button" id="stop-closed" hidden>Stop future messages</button></div>
   </footer>
 </main></body></html>
