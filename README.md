@@ -4,6 +4,8 @@ A failed cash-on-delivery shipment gets a private web chat in the customer's lan
 
 **Architecture:** TMS polling → multilingual conversation policy → customer chat → persisted write intent → TMS acknowledgement → ops timeline. Shipment decisions and consent checks are deterministic. An optional local intent classifier can help clarify ambiguous replies; the pilot does not send customer messages to a third-party model. The web chat simulates the customer channel. It does not send a real WhatsApp message or initiate a phone call.
 
+**Hosted sandbox:** [Open the desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health](https://endearing-reverence-production-89b9f4af.up.railway.app/health). The operator desk requires a private token. Automated reviewers use the [evaluator endpoints](#exact-evaluator-contract) with their own sandbox tenant key; they do **not** need operator credentials.
+
 ## Run on Windows
 
 Use PowerShell in the project folder. Python 3.12 is recommended. The built-in development server listens only on the laptop. No virtual-environment activation or PowerShell execution-policy changes are required.
@@ -112,11 +114,7 @@ docker volume create dellivery-state
 docker run --rm -p 127.0.0.1:8000:8000 -v dellivery-state:/app/data -e DATA_ENCRYPTION_KEY -e OPS_TOKEN -e TMS_API_KEY -e ENABLE_EVAL_HOOKS -e ENABLE_POLLING dellivery-ndr:pilot
 ```
 
-For Railway Pro, use the [backend staging and deployment checklist](docs/railway.md). It sets up one persistent SQLite service from the reviewed local source without publishing a GitHub repository. Public networking and evaluator access are separate release steps.
-
-## Public GitHub handoff (after UI review)
-
-Create a **new public repository after the brief unlock**. Publish only a reviewed source snapshot. Never include the pilot archive, raw JSONL, credentials, customer links, databases, transcripts, service outputs or virtual environment. Review both staged content and any existing local history before pushing. With the intended GitHub account authenticated, an initial push from a clean reviewed Git repo can use `gh repo create <owner>/<new-repo-name> --public --source=. --remote=origin --push`. Check `git remote -v` first; don't replace another project's remote. Verify the repository in a signed-out browser before submitting its link.
+The [Railway runbook](docs/railway.md) records the deployed [application revision](https://github.com/deepanshkhanna/dellivery-ndr/commit/66d3f56c75ffbe5780113f9755d8d346dd6574c6), volume settings, safe source export and release checks. The public checkout is [deepanshkhanna/dellivery-ndr](https://github.com/deepanshkhanna/dellivery-ndr). Keep the pilot archive, raw data, database, customer links and credentials outside Git.
 
 ## Where to look
 

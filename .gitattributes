@@ -6,3 +6,6 @@
 .agents/skills/frontend-design/** -text -whitespace
 .agents/skills/dellivery-web-guidelines/references/guidelines.md -text -whitespace
 .agents/skills/dellivery-web-guidelines/LICENSE -text -whitespace
+
+# Keep the Linux container entrypoint portable in Windows checkouts and archives.
+scripts/docker-entrypoint.sh text eol=lf
