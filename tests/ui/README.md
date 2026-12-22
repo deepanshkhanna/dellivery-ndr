@@ -25,6 +25,8 @@ Set `PYTHON` as above, `BROWSER_PATH` to an installed Chrome or Edge binary, and
 npm.cmd run test:browser --prefix tests/ui
 ```
 
-The compatibility entry `node tests/ui/visual.cjs` runs the same three suites. The desk and customer checks exercise the actual pages through a separate synthetic Flask backend. The motion check uses an isolated HTML fixture to permit deterministic placement, module timing and reduced-motion verification; it is not a promise of typical latency on Railway.
+The compatibility entry `node tests/ui/visual.cjs` runs the same four suites. The desk and customer checks exercise the actual pages through a separate synthetic Flask backend. The motion check uses an isolated HTML fixture to permit deterministic placement, module timing and reduced-motion verification; it is not a promise of typical latency on Railway.
 
 For screenshots set `SCREENSHOTS_DIR` to a private directory (desk) and `CUSTOMER_CAPTURE` to a private PNG file (mobile). Never capture a real customer or access token, or commit raw screenshots to Git. Screenshot evidence is static; rely on rendered/interaction checks or an explicitly labeled recording for motion.
+
+The adverse desk suite covers temporary list failures, uncertain human replies, real carrier holds under desk review, lock cleanup, slow polling, and narrow layouts with enlarged text. The customer suite additionally exercises uncertain acknowledgement during takeover, a concurrent update, stale reads, and explicit new drafts. All these are synthetic; a local pass does not establish a hosted pass.
