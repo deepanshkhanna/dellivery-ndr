@@ -1,3 +1,8 @@
 # Preserve upstream skill text verbatim.
 .agents/skills/security-best-practices/** -whitespace
 .agents/skills/playwright/** -whitespace
+
+# Pinned external text and licenses: retain exact payload bytes on Windows.
+.agents/skills/frontend-design/** -text -whitespace
+.agents/skills/dellivery-web-guidelines/references/guidelines.md -text -whitespace
+.agents/skills/dellivery-web-guidelines/LICENSE -text -whitespace

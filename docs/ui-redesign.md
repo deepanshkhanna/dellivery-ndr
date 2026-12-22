@@ -45,3 +45,19 @@ $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 npm.cmd test --prefix tests/ui
 ```
+
+## Specialist phase plan
+
+- **Research / design lead:** synthesize real reference decisions and own the [skill/source registry](ui-skills.md). Set one art direction, not four stylistic experiments by different implementers.
+- **Visual gate:** design the ledger, selected-case state and mobile conversation with the same fixture. Have a reviewer identify failure reason, owner, TMS certainty and next action within five seconds. Obtain Deepu's choice before product work.
+- **Components / tokens owner:** one owner for core CSS, typography, icon, layout and accessibility tokens. Publish stable contracts; no other worker edits that shared file.
+- **Ledger owner:** queue, filters, focus restoration and actual metrics in independent desk modules. **Case owner:** evidence, actions, transcript, takeover and timeline in case modules. **Mobile owner:** customer transcript, composer and safe retry in chat modules. Define module boundaries before dividing work.
+- **Motion owner:** implement shared primitives in isolated motion modules. Test reduced motion and real state transitions; feature owners integrate via documented interfaces rather than editing the motion owner's files.
+- **Integration owner:** wire shared modules, authentication, static entry points and local assets. Preserve the locked backend; no unapproved dependencies or live writes.
+- **Independent QA owner:** verify each user flow via Flask, then inspect real desktop and mobile renderings and compare the approved frames. Record what failed, what changed and what remains unverified. No public submission or hosted deployment in these phases.
+
+## What we are not repeating
+
+The last iteration changed styling and movement without replacing the underlying always-open inbox composition. The first read was still an interchangeable dashboard, not a desk for making recovery decisions. Its functional tests established that handlers worked; they did not establish visual distinctiveness or whether a person noticed the transitions. Static screenshots with animations disabled could not prove motion quality. This time, isolate one recognisable job and approve the frames and hierarchy before coding; independently assess normal-speed motion once implemented.
+
+**Stop here after setup.** Report which guides are actually installed, the references reviewed and the outstanding choices. No webpage, prototype, or product asset is to be built until the user resumes the next phase.
