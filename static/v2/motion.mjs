@@ -191,8 +191,8 @@ export function revealContent(el) {
   return play(el,[{opacity:.54,transform:"translateY(4px)"},{opacity:1,transform:"none"}],190);
 }
 export function revealCase(origin,pane) {
-  if(!origin?.isConnected || !pane?.isConnected || calm())return;
-  const a=origin.getBoundingClientRect(),b=pane.getBoundingClientRect();
+  if(!origin || !pane?.isConnected || calm())return;
+  const a=typeof origin.getBoundingClientRect === "function" ? origin.getBoundingClientRect() : origin, b=pane.getBoundingClientRect();
   if(!a.width || !b.width)return;
   // Keep actionable pane text still. Carry a decorative outline from the source
   // case into the destination shell; no clones of private text, no input block.
