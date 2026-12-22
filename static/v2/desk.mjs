@@ -28,7 +28,33 @@ function applyTheme(){document.documentElement.dataset.theme=theme;$("theme").se
 applyTheme();$("theme").addEventListener("click",e=>changeTheme(e,()=>{theme=theme==="dark"?"light":"dark";applyTheme();save("localStorage","dellivery-theme",theme)}));
 const api=createDeskApi({getOpsToken:()=>token});
 const limit=25; let offset=0,rows=[],selected=null,current=null,locked=false,epoch=0,lists=0,details=0,reviews=0,busy=false,reviewHold=false,lastCase="",lastList="",lastMetric="",restoreY=0,searchTimer,filters={q:"",status:"",reason:"",owner:"",language:""};
-let listSkeleton=null,caseSkeleton=null;
+let listSkeleton=null,caseSkeleton=null,listRead=0,fileRead=0;
+const uncertainReplies=new Map(); // In-memory, per-case; never written to browser storage.
+function clearShortcut(){
+ hide("review-shortcut",true);set("review-preview","");$("review-shortcut").onclick=null;
+}
+function clearRows(){
+ lastList="";rows=[];$("rows").replaceChildren();clearShortcut();hide("empty",true);
+ hide("prev",true);hide("next",true);set("range","");
+}
+function humanEchoCount(c,text){return c.messages.filter(m=>(m.role??m.sender)==="human"&&m.text===text).length}
+function replyGuard(){
+ const txt=$("reply").value.trim(),hold=uncertainReplies.get(selected)?.has(txt);
+ $("send").disabled=!!hold;
+ if(hold)set("reply-note","That reply is unconfirmed. The desk will check the transcript without resending it.");
+ hide("reply-note",!hold);
+}
+$("reply").addEventListener("input",replyGuard);
+function reconcileReplies(c){
+ const pending=uncertainReplies.get(c.id);if(!pending)return;
+ for(const [text,prior] of pending){
+  if(humanEchoCount(c,text)<=prior)continue;
+  pending.delete(text);
+  if($("reply").value.trim()===text)$("reply").value="";
+  banner("A matching operator reply is present in the refreshed conversation. It was not sent again.");
+ }
+ if(!pending.size)uncertainReplies.delete(c.id);
+}
 function endList(target){listSkeleton?.(target);listSkeleton=null}
 function endFile(target){caseSkeleton?.(target);caseSkeleton=null}
 function banner(text="",kind="neutral"){const el=$("notice");el.textContent=text;el.dataset.tone=kind;el.hidden=!text;}
@@ -42,12 +68,12 @@ function hideFilters(focus=false){if(!$("filter-form").hidden)closePopover($("fi
 $("filters").onclick=()=>{if(!$("filter-form").hidden){hideFilters(true);return}resetForm(filters);openPopover($("filters"),$("filter-form"));$("status").focus()};
 document.addEventListener("pointerdown",e=>{if(!$("filter-host").contains(e.target))hideFilters()});
 document.addEventListener("focusin",e=>{if(!$("filter-host").contains(e.target))hideFilters()});
-function filtered(){offset=0;lastList="";filterUI();loadList(true)}
+function filtered(){offset=0;clearRows();filterUI();loadList(true)}
 $("filter-form").onsubmit=e=>{e.preventDefault();for(const k of ["status","reason","owner","language"])filters[k]=$(k).value;hideFilters(true);filtered()};
 $("clear-filters").onclick=()=>{for(const k of ["status","reason","owner","language"])filters[k]="";resetForm(filters);hideFilters(true);filtered()};
 $("view-all").onclick=()=>{filters.owner="";filtered()};$("view-desk").onclick=()=>{filters.owner="human";filtered()};
-$("query").oninput=()=>{clearTimeout(searchTimer);++lists;searchTimer=setTimeout(()=>{filters.q=$("query").value.trim();filtered()},160)};
-$("prev").onclick=()=>{offset=Math.max(0,offset-limit);loadList(true)};$("next").onclick=()=>{offset+=limit;loadList(true)};
+$("query").oninput=()=>{clearTimeout(searchTimer);++lists;clearRows();searchTimer=setTimeout(()=>{filters.q=$("query").value.trim();filtered()},160)};
+$("prev").onclick=()=>{offset=Math.max(0,offset-limit);clearRows();loadList(true)};$("next").onclick=()=>{offset+=limit;clearRows();loadList(true)};
 $("refresh").onclick=()=>loadList(false,true);
 const formatter = new Intl.NumberFormat("en-IN",{maximumFractionDigits:1});
 function renderMetrics(m){if(JSON.stringify(m)===lastMetric)return;lastMetric=JSON.stringify(m);
@@ -55,7 +81,7 @@ for(const [id,v,suffix] of [["m-contacted",m.contacted,""],["m-resolved",m.resol
  setMetric($(id),v??null,v==null?"—":formatter.format(v)+suffix);
 $("m-recovered").parentElement.title=m.rescued+" confirmed recoveries out of "+m.contacted+" conversations started. Not completed deliveries."; }
 function drawList(l){const fingerprint=JSON.stringify([l.cases,l.total,offset,filters]);if(lastList!==fingerprint){
- const focused=document.activeElement?.closest?.("[data-case]")?.dataset.case;lastList=fingerprint;rows=l.cases;const review=rows.find(c=>c.status==="escalated");hide("review-shortcut",!review);set("review-preview",review?[review.awb,pretty(review.reason,reasonNames)].filter(Boolean).join(" · "):"");$("review-shortcut").onclick=review?()=>openCase(review.id):null;
+ const focused=document.activeElement?.closest?.("[data-case]")?.dataset.case;lastList=fingerprint;rows=l.cases;const review=rows.find(c=>c.status==="escalated")??rows.find(c=>c.owner==="human"&&!closed(c));set("review-label",review?.status==="escalated"?"Open a case in desk review":"Open a desk-owned case");hide("review-shortcut",!review);set("review-preview",review?[review.awb,pretty(review.reason,reasonNames)].filter(Boolean).join(" · "):"");$("review-shortcut").onclick=review?()=>openCase(review.id):null;
  const frag=document.createDocumentFragment();
  for(const c of rows){const row=node("tr");row.dataset.id=c.id;const a=node("td"),b=node("button",null,"row-link");b.type="button";b.dataset.case=c.id;b.setAttribute("aria-label","Open "+(c.awb||"shipment")+": "+pretty(c.reason,reasonNames));const icon=node("span",null,"reason-icon");icon.append(ic(own(icons,c.reason)||"waybill"));b.append(icon,node("strong",pretty(c.reason,reasonNames)));a.append(b);
  const sh=node("td",null,"shipment-cell");sh.append(node("span",c.awb||"—","ds-mono"),node("small",c.brand||""));
@@ -69,17 +95,18 @@ function drawList(l){const fingerprint=JSON.stringify([l.cases,l.total,offset,fi
 function rowButton(id){return Array.from($("rows").querySelectorAll("[data-case]")).find(b=>b.dataset.case===id)}
 $("rows").addEventListener("click",e=>{const id=e.target.closest("tr")?.dataset.id;if(id)openCase(id)});
 function fail(e){if(e.status===401||e.status===403){lockDesk(token?"Token not accepted. Enter a valid ops token.":"");return}banner(e.message||"Could not load this workspace.","attention");set("connection","Last read failed")}
-function lockDesk(message=""){++epoch;++lists;++details;++reviews;busy=false;locked=true;token="";save("sessionStorage","ndr-desk-access","");selected=current=null;rows=[];offset=0;filters={q:"",status:"",reason:"",owner:"",language:""};$("query").value="";filterUI();lastList=lastCase=lastMetric="";endList();endFile();hideFilters();hide("lock",true);hide("access",false);hide("ledger",true);hide("file",true);$("rows").replaceChildren();$("messages").replaceChildren();$("timeline").replaceChildren();$("details").replaceChildren();$("review-result").replaceChildren();$("customer-link").removeAttribute("href");for(const key of ["reply","token"])$(key).value="";for(const key of ["case-id","case-sub","case-title","customer-evidence","customer-note","case-status","write-state","write-note","next-action","ownership","range"])set(key,"");renderMetrics({});set("connection","Desk locked");set("auth-error",message);hide("auth-error",!message);banner();history.replaceState(null,"",location.pathname);$("token").focus()}
+function lockDesk(message=""){++epoch;++lists;++details;++reviews;busy=false;locked=true;token="";save("sessionStorage","ndr-desk-access","");selected=current=null;rows=[];offset=0;filters={q:"",status:"",reason:"",owner:"",language:""};$("query").value="";filterUI();lastList=lastCase=lastMetric="";endList();endFile();hideFilters();hide("lock",true);hide("access",false);hide("ledger",true);hide("file",true);$("rows").replaceChildren();$("messages").replaceChildren();$("timeline").replaceChildren();$("details").replaceChildren();$("review-result").replaceChildren();$("customer-link").removeAttribute("href");for(const key of ["reply","token"])$(key).value="";for(const key of ["case-id","case-sub","case-title","customer-evidence","customer-note","case-status","write-state","write-note","next-action","ownership","range"])set(key,"");renderMetrics({});uncertainReplies.clear();clearShortcut();set("reply-note","");hide("reply-note",true);set("connection","Desk locked");set("auth-error",message);hide("auth-error",!message);banner();history.replaceState(null,"",location.pathname);$("token").focus()}
 $("lock").onclick=()=>lockDesk();$("auth-form").onsubmit=async e=>{e.preventDefault();token=$("token").value.trim();$("token").value="";if(!token)return;locked=false;const stop=beginPending($("unlock"),"Unlocking");try{await loadList(true);if(!locked&&token)save("sessionStorage","ndr-desk-access",token)}finally{stop()}};
 async function loadList(skeleton=false,manual=false){
- if(locked||selected)return;const seq=++lists,auth=epoch;
+ if(locked||selected)return;const seq=++lists,auth=epoch;listRead=seq;
  if(skeleton&&!listSkeleton)listSkeleton=showSkeleton($("ledger-surface"));
  try{const [l,m]=await Promise.all([api.listCases({...filters,offset,limit}),api.getMetrics()]);
  if(seq!==lists||auth!==epoch||selected||locked)return;
  if(l.total>0&&offset>=l.total){offset=Math.floor((l.total-1)/limit)*limit;return loadList(true)}
  if(!l.total)offset=0;
- hide("ledger",false);hide("access",true);hide("lock",!token);set("connection","Desk online");drawList(l);renderMetrics(m);if(manual)banner("Ledger refreshed.");
- }catch(e){if(seq===lists&&auth===epoch&&!selected)fail(e)}finally{if(seq===lists&&!selected)endList($("ledger-table"))}
+ hide("ledger",false);hide("access",true);hide("lock",!token);set("connection","Desk online");drawList(l);renderMetrics(m);if(manual)banner("Ledger refreshed.");else if($("notice").dataset.source==="read")banner();delete $("notice").dataset.source;
+ }catch(e){if(seq===lists&&auth===epoch&&!selected){clearRows();fail(e);if(!locked){$("notice").dataset.source="read";set("empty","Could not load the current queue. Refresh to try again.");hide("empty",false)}}}
+ finally{if(listRead===seq)listRead=0;if(seq===lists&&!selected)endList($("ledger-table"))}
 }
 function customerMessage(c){return [...c.messages].reverse().find(m=>["customer","user"].includes(m.role||m.sender))}
 function evidence(events){
@@ -106,12 +133,12 @@ function drawCase(c){const stampKey=JSON.stringify(c);if(stampKey===lastCase)ret
  const events=document.createDocumentFragment();for(const ev of [...c.timeline].reverse()){const li=node("li");li.append(node("time",stamp(ev.at??ev.created_at)),node("span",eventTitle(ev)));const action=own(actionNames,ev.detail?.action);if(action)li.append(node("small",action));events.append(li)}$("timeline").replaceChildren(events);if(!c.timeline.length)$("timeline").append(node("li","No events recorded."));
  hide("takeover",done);if(!$("takeover").hasAttribute("aria-busy")||$("takeover").getAttribute("aria-busy")!=="true")set("takeover",!human?"Take over":c.status==="escalated"?"Release desk control":"Return to agent");
  $("takeover").disabled=busy||(human&&(write.held||reviewHold));hide("compose",done||!human);
- if(done||!human)$("reply").value="";set("ownership",done?"This conversation is closed.":human&&(write.held||reviewHold)?"Transport review hold: release is unavailable.":c.status==="escalated"?"This case needs desk review. Releasing ownership does not resume automation.":human?"The desk controls this conversation.":"The recovery agent is handling this conversation.");
+ if(done||!human)$("reply").value="";reconcileReplies(c);replyGuard();set("ownership",done?"This conversation is closed.":human&&(write.held||reviewHold)?"Transport review hold: release is unavailable.":c.status==="escalated"?"This case needs desk review. Releasing ownership does not resume automation.":human?"The desk controls this conversation.":"The recovery agent is handling this conversation.");
  hide("case-content",false);hide("case-error",true);
 }
-async function detail(id,first=false,origin=null){const seq=++details,auth=epoch;
+async function detail(id,first=false,origin=null){const seq=++details,auth=epoch;fileRead=seq;
  if(first&&!caseSkeleton)caseSkeleton=showSkeleton($("case-surface"));
- try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;drawCase(c);endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(seq===details)endFile($("case-content"))}}
+ try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;drawCase(c);set("connection","Desk online");endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(fileRead===seq)fileRead=0;if(seq===details)endFile($("case-content"))}}
 function openCase(id,push=true){if(locked||!validId(id))return;const origin=rowButton(id)?.getBoundingClientRect();restoreY=window.scrollY;++lists;endList();hideFilters();lastCase="";reviewHold=false;++reviews;current=null;selected=id;$("reply").value="";hide("review-result",true);$("review-result").replaceChildren();hide("case-content",true);hide("case-error",true);hide("ledger",true);hide("file",false);banner();chooseTab("conversation");if(push)history.pushState({delliveryFile:id},"",location.pathname);window.scrollTo(0,0);detail(id,true,origin)}
 async function returnToLedger(){const id=selected;selected=current=null;++details;++reviews;endFile();lastCase="";hide("file",true);hide("ledger",false);$("reply").value="";hide("review-result",true);banner();window.scrollTo(0,restoreY);(rowButton(id)||$("query")).focus({preventScroll:true});await loadList()}
 function back(){if(history.state?.delliveryFile)history.back();else returnToLedger()}
@@ -124,7 +151,22 @@ async function act(button,copy,fn){if(busy||locked)return;const auth=epoch,id=se
 $("sync").onclick=()=>act($("sync"),"Queueing",async()=>{await api.sync();return "Sync queued. Cases update when the transport feed is processed."});
 $("takeover").onclick=()=>{if(!current||closed(current))return;const id=selected,claim=current.owner!=="human";if(!claim&&(reviewHold||evidence(current.timeline).held))return;
  act($("takeover"),claim?"Taking over":"Releasing",async()=>{const updated=await api.takeover(id,claim);return claim?"Desk control confirmed.":updated.status==="escalated"?"Desk control released. This case still needs review.":"Case returned to the recovery agent."})};
-$("compose").onsubmit=e=>{e.preventDefault();if(!current||current.owner!=="human"||closed(current)||!$("reply").value.trim())return;const id=selected,txt=$("reply").value;act($("send"),"Sending",async()=>{await api.sendOperator(id,txt);if(selected===id&&$("reply").value===txt)$("reply").value="";return "Reply added to the conversation."})};
+$("compose").onsubmit=e=>{e.preventDefault();if(!current||current.owner!=="human"||closed(current))return;
+ const id=selected,txt=$("reply").value.trim(),auth=epoch;
+ if(!txt||uncertainReplies.get(id)?.has(txt))return;
+ const baseline=humanEchoCount(current,txt);
+ act($("send"),"Sending",async()=>{
+  try{await api.sendOperator(id,txt)}
+  catch(err){
+   if(err.uncertainWrite&&epoch===auth){
+    if(!uncertainReplies.has(id))uncertainReplies.set(id,new Map());
+    uncertainReplies.get(id).set(txt,baseline);
+    if(selected===id)replyGuard();
+   }throw err;
+  }
+  if(selected===id&&$("reply").value.trim()===txt)$("reply").value="";
+  return "Reply added to the conversation.";
+ })};
 $("review").onclick=async()=>{const id=selected,seq=++reviews,auth=epoch;if(!id)return;const stop=beginPending($("review"),"Checking");hide("review-result",true);
  try{const r=await api.reviewCase(id);if(selected!==id||seq!==reviews||auth!==epoch)return;
  const d=node("dl");pair(d,"Carrier status",pretty(r.status));if(r.next_attempt?.date)pair(d,"Next attempt",[r.next_attempt.date,r.next_attempt.slot].filter(Boolean).join(" · "));if(typeof r.opted_out==="boolean")pair(d,"Opted out",r.opted_out?"Yes":"No");
@@ -133,5 +175,5 @@ $("review").onclick=async()=>{const id=selected,seq=++reviews,auth=epoch;if(!id)
  $("review-result").replaceChildren(node("h3","Carrier record"),node("p","Read-only check · "+stamp(Date.now())+" IST","ds-caption"),d);if(list.childElementCount)$("review-result").append(list);hide("review-result",false);lastCase="";await detail(id);
  }catch(e){if(seq===reviews&&auth===epoch&&selected===id)fail(e)}finally{stop()}};
 loadList(true).then(()=>{const id=history.state?.delliveryFile;if(!locked&&validId(id))openCase(id,false)});
-window.setInterval(()=>{if(locked||busy||document.hidden)return;if(selected)detail(selected);else loadList()},10000);
+window.setInterval(()=>{if(locked||busy||document.hidden)return;if(selected){if(!fileRead)detail(selected)}else if(!listRead)loadList()},10000);
 

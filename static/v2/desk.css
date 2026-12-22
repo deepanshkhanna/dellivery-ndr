@@ -6,3 +6,22 @@
 
 .review-shortcut{display:flex;align-items:center;gap:12px;min-width:min(330px,35%);text-align:left;background:var(--ds-attention-surface);color:var(--ds-attention);border:1px solid var(--ds-attention-line);border-left:3px solid var(--ds-attention);border-radius:4px;padding:10px 13px}.review-shortcut>span:nth-child(2){display:grid;gap:2px}.review-shortcut small{font:600 9px var(--ds-mono);letter-spacing:.12em;text-transform:uppercase}.review-shortcut strong{font-weight:650;font-size:15px}.review-shortcut #review-preview{font-size:11px}.review-shortcut .stamp-icon{border-color:var(--ds-attention-line);color:inherit;background:transparent}.review-shortcut>.ic{margin-inline-start:auto}.ledger-footer{gap:10px;padding:9px 0}.ledger-footer #range{margin-inline-end:auto}.ledger-footer #sync{order:1}.ledger-footer>div{order:0}
 @media(max-width:700px){.ledger-intro{display:grid}.review-shortcut{width:100%;min-width:0;padding:7px 10px;background:var(--ds-attention-surface)}.review-shortcut small{font-size:8px}.review-shortcut strong{font-size:13px}.review-shortcut .stamp-icon{width:26px;height:26px}.metrics{margin-top:6px}}
+
+/* Never force operators to pan sideways for a long waybill or large text. */
+.ledger-intro>div,.review-shortcut>span,.file-heading>div,.decision article>div{min-width:0}
+.ledger-intro,.file-heading,#case-id,#case-sub,.review-shortcut,.file-side dt,.file-side dd,.decision p{overflow-wrap:anywhere}
+.review-shortcut{max-inline-size:min(100%,30rem)}
+#reply-note{margin-block:.5rem;padding:.5rem .75rem}
+@media(max-width:700px){
+ .desk .top-inner,.top-actions,.ledger-footer,.ledger-footer>div{flex-wrap:wrap;min-width:0}
+ .desk .top-inner{row-gap:5px;padding-block:4px}
+ .top-actions{row-gap:5px;max-width:100%}
+ .review-shortcut{max-inline-size:100%}
+ .file-heading>div{max-width:100%}
+ .ledger-footer .ds-button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+}
+
+@media(max-width:700px){
+ .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,6ch),1fr))}
+ .metrics>div,.metrics>div>*{min-width:0;overflow-wrap:anywhere}
+}
