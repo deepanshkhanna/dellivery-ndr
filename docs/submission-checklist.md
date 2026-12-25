@@ -8,6 +8,8 @@
 
 The public live URL opens a no-login interactive reviewer demo. Each visitor gets isolated fictional shipments and can inspect or exercise the workflows without changing the live TMS. Dark mode starts by default; light mode remains available and the selected theme is remembered. The private ops desk remains token-protected. Automated evaluators use their own isolated sandbox tenant key and that tenant's AWB, at the original evaluator endpoints.
 
+Release checked December 25: reviewer application 872501d, all three [CI jobs](https://github.com/deepanshkhanna/dellivery-ndr/actions/runs/51812248739) passed, 15 hosted reviewer/security checks passed. See [deployment record](railway.md).
+
 ## Offline setup and example
 
 From a fresh repo checkout on Windows with Python 3.12:

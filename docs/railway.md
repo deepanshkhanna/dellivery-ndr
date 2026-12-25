@@ -1,10 +1,12 @@
 # Railway deployment and evaluator handoff
 
-[Hosted desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health check](https://endearing-reverence-production-89b9f4af.up.railway.app/health) · [Deployed source: `66d3f56`](https://github.com/deepanshkhanna/dellivery-ndr/commit/66d3f56c75ffbe5780113f9755d8d346dd6574c6)
+[Hosted desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health check](https://endearing-reverence-production-89b9f4af.up.railway.app/health) · [Deployed source: `872501d`](https://github.com/deepanshkhanna/dellivery-ndr/commit/872501d44a1987f22d216ff1e5e57d0c3de940b6)
 
 The operator desk, customer web chat and evaluator API share one HTTPS origin. At handoff, `GET /health` returned HTTP 200 and `{"status":"ok"}`. The service runs one replica backed by one volume at `/app/data`, with `ENABLE_EVAL_HOOKS=true` and `ENABLE_POLLING=false`. Background imports are off; the desk can manually sync a configured sandbox tenant. A healthy process does not by itself verify a hosted conversation or TMS write. An evaluator supplies its **own sandbox key and an AWB from that tenant**, never an operator token. See the [exact requests and responses](../README.md#exact-evaluator-contract).
 
 Reviewer release: the public root opens the isolated synthetic reviewer demo at /demo/, while /ops/ retains the private operator desk and existing token requirement. The evaluator endpoints and health path remain unchanged. Verify all three boundaries after deploying the new revision. Demo state is temporary and not the mounted production case database.
+
+December 25 reviewer release verification: 250 local pytest tests and 73 subtests, Ruff and format checks, 7 JavaScript API/Flask integration checks, and all three GitHub Actions jobs passed. Local Chrome rendered a dark, no-login desk. The deployed public root redirected to /demo/ and loaded seven fictional cases; health, secure scoped session cookie, independent-session isolation, private ops rejection, evaluator validation, and a complete confirmed synthetic reattempt all passed (15 hosted checks). No real TMS mutation was made during these reviewer checks. [Release CI](https://github.com/deepanshkhanna/dellivery-ndr/actions/runs/51812248739).
 
 ## Configure a single backend service
 
@@ -38,7 +40,7 @@ From the repository root in Windows PowerShell, export only objects present in t
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$rev = '66d3f56c75ffbe5780113f9755d8d346dd6574c6'  # or another reviewed commit SHA
+$rev = '872501d44a1987f22d216ff1e5e57d0c3de940b6'  # or another reviewed commit SHA
 $stage = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("ndr-release-" + [guid]::NewGuid()))
 $src = New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'source')
 $zip = Join-Path $stage.FullName 'source.zip'

@@ -1,6 +1,6 @@
 # Architecture, data model and trade-offs
 
-The application is a sandbox pilot, not a production carrier system. Deployed source: 66d3f56. Review URLs and deployment details are in the README and Railway runbook.
+The application is a sandbox pilot, not a production carrier system. Deployed reviewer source: 872501d. Review URLs and deployment details are in the README and Railway runbook.
 
 ## System
 
