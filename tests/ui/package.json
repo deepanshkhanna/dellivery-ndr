@@ -2,7 +2,7 @@
   "name": "dellivery-ndr-ui-check",
   "private": true,
   "scripts": {
-    "test": "node --test api-v2.test.mjs flask-v2.test.mjs",
+    "test": "node --test api-v2.test.mjs flask-v2.test.mjs slot-picker.test.mjs worklist.test.mjs reply-starters.test.mjs guides.test.mjs",
     "test:browser": "node visual.cjs"
   },
   "engines": {

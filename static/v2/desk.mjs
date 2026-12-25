@@ -1,3 +1,6 @@
+import {bindReplyStarters} from "./reply-starters.mjs";
+import {bindGuides} from "./guides.mjs";
+import {bindWorklist} from "./worklist.mjs";
 import { createDeskApi } from "./api.mjs";
 import {beginPending, setMetric, showSkeleton, openPopover, closePopover, changeTheme, revealCase} from "./motion.mjs";
 
@@ -32,15 +35,23 @@ const api=createDeskApi({getOpsToken:()=>token});
 const limit=25; let offset=0,rows=[],selected=null,current=null,locked=false,epoch=0,lists=0,details=0,reviews=0,busy=false,reviewHold=false,lastCase="",lastList="",lastMetric="",restoreY=0,searchTimer,filters={q:"",status:"",reason:"",owner:"",language:""};
 let listSkeleton=null,caseSkeleton=null,listRead=0,fileRead=0;
 const uncertainReplies=new Map(); // In-memory, per-case; never written to browser storage.
+const updateMix = isDemo ? bindWorklist($("reason-worklist"), id => openCase(id)) : null;
+const guides=isDemo?bindGuides($("review-guides"),$("case-guide"),(id,awb)=>openCase(id,true,awb)):null;
+let starterFresh=false;
+const refreshStarters=bindReplyStarters($("reply-starters"),$("reply"),$("starter-hint"),()=>({
+  record:current,selected,fresh:starterFresh,locked,busy:busy||$("review").getAttribute("aria-busy")==="true",uncertain:uncertainReplies.has(selected)
+}));
 function clearShortcut(){
  hide("review-shortcut",true);set("review-preview","");$("review-shortcut").onclick=null;
 }
 function clearRows(){
+ updateMix?.(null,0,{});guides?.list(null,0,{});
  lastList="";rows=[];$("rows").replaceChildren();clearShortcut();hide("empty",true);
  hide("prev",true);hide("next",true);set("range","");
 }
 function humanEchoCount(c,text){return c.messages.filter(m=>(m.role??m.sender)==="human"&&m.text===text).length}
 function replyGuard(){
+ refreshStarters();
  const txt=$("reply").value.trim(),hold=uncertainReplies.get(selected)?.has(txt);
  $("send").disabled=!!hold;
  if(hold)set("reply-note","That reply is unconfirmed. The desk will check the transcript without resending it.");
@@ -82,7 +93,7 @@ function renderMetrics(m){if(JSON.stringify(m)===lastMetric)return;lastMetric=JS
 for(const [id,v,suffix] of [["m-contacted",m.contacted,""],["m-resolved",m.resolved,""],["m-recovered",m.rescued_pct,"%"],["m-time",m.median_minutes,"m"]])
  setMetric($(id),v??null,v==null?"—":formatter.format(v)+suffix);
 $("m-recovered").parentElement.title=m.rescued+" confirmed recoveries out of "+m.contacted+" conversations started. Not completed deliveries."; }
-function drawList(l){const fingerprint=JSON.stringify([l.cases,l.total,offset,filters]);if(lastList!==fingerprint){
+function drawList(l){guides?.list(l,offset,filters);updateMix?.(l,offset,filters);const fingerprint=JSON.stringify([l.cases,l.total,offset,filters]);if(lastList!==fingerprint){
  const focused=document.activeElement?.closest?.("[data-case]")?.dataset.case;lastList=fingerprint;rows=l.cases;const review=rows.find(c=>c.status==="escalated")??rows.find(c=>c.owner==="human"&&!closed(c));set("review-label",review?.status==="escalated"?"Open a case in desk review":"Open a desk-owned case");hide("review-shortcut",!review);set("review-preview",review?[review.awb,pretty(review.reason,reasonNames)].filter(Boolean).join(" · "):"");$("review-shortcut").onclick=review?()=>openCase(review.id):null;
  const frag=document.createDocumentFragment();
  for(const c of rows){const row=node("tr");row.dataset.id=c.id;const a=node("td"),b=node("button",null,"row-link");b.type="button";b.dataset.case=c.id;b.setAttribute("aria-label","Open "+(c.awb||"shipment")+": "+pretty(c.reason,reasonNames));const icon=node("span",null,"reason-icon");icon.append(ic(own(icons,c.reason)||"waybill"));b.append(icon,node("strong",pretty(c.reason,reasonNames)));a.append(b);
@@ -140,15 +151,15 @@ function drawCase(c){const stampKey=JSON.stringify(c);if(stampKey===lastCase)ret
 }
 async function detail(id,first=false,origin=null){const seq=++details,auth=epoch;fileRead=seq;
  if(first&&!caseSkeleton)caseSkeleton=showSkeleton($("case-surface"));
- try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;drawCase(c);set("connection",isDemo?"Demo online":"Desk online");endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(fileRead===seq)fileRead=0;if(seq===details)endFile($("case-content"))}}
-function openCase(id,push=true){if(locked||!validId(id))return;const origin=rowButton(id)?.getBoundingClientRect();restoreY=window.scrollY;++lists;endList();hideFilters();lastCase="";reviewHold=false;++reviews;current=null;selected=id;$("reply").value="";hide("review-result",true);$("review-result").replaceChildren();hide("case-content",true);hide("case-error",true);hide("ledger",true);hide("file",false);banner();chooseTab("conversation");if(push)history.pushState({delliveryFile:id},"",location.pathname);window.scrollTo(0,0);detail(id,true,origin)}
-async function returnToLedger(){const id=selected;selected=current=null;++details;++reviews;endFile();lastCase="";hide("file",true);hide("ledger",false);$("reply").value="";hide("review-result",true);banner();window.scrollTo(0,restoreY);(rowButton(id)||$("query")).focus({preventScroll:true});await loadList()}
+ try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;starterFresh=true;guides?.detail(c);drawCase(c);refreshStarters();set("connection",isDemo?"Demo online":"Desk online");endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;starterFresh=false;guides?.detail(null);refreshStarters();if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(fileRead===seq)fileRead=0;if(seq===details)endFile($("case-content"))}}
+function openCase(id,push=true,guide=null){if(locked||!validId(id))return;guides?.select(id,guide);const origin=rowButton(id)?.getBoundingClientRect();restoreY=window.scrollY;++lists;endList();hideFilters();lastCase="";reviewHold=false;++reviews;current=null;selected=id;$("reply").value="";hide("review-result",true);$("review-result").replaceChildren();hide("case-content",true);hide("case-error",true);hide("ledger",true);hide("file",false);banner();chooseTab("conversation");if(push)history.pushState({delliveryFile:id},"",location.pathname);window.scrollTo(0,0);detail(id,true,origin)}
+async function returnToLedger(){guides?.select(null,null);guides?.list(null,0,{});const id=selected;selected=current=null;++details;++reviews;endFile();lastCase="";hide("file",true);hide("ledger",false);$("reply").value="";hide("review-result",true);banner();window.scrollTo(0,restoreY);(rowButton(id)||$("query")).focus({preventScroll:true});await loadList()}
 function back(){if(history.state?.delliveryFile)history.back();else returnToLedger()}
 $("back").onclick=back;
 window.addEventListener("popstate",e=>{if(locked)return;if(validId(e.state?.delliveryFile))openCase(e.state.delliveryFile,false);else if(selected)returnToLedger()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("filter-form").hidden){e.preventDefault();hideFilters(true)}else if(selected&&!["TEXTAREA","INPUT","SELECT"].includes(e.target.tagName)){e.preventDefault();back()}}});
 for(const key of ["conversation","timeline"]){const t=$(key+"-tab");t.onclick=()=>chooseTab(key);t.onkeydown=e=>{if(["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){e.preventDefault();chooseTab(e.key==="Home"?"conversation":e.key==="End"?"timeline":key==="conversation"?"timeline":"conversation",true)}}}
-async function act(button,copy,fn){if(busy||locked)return;const auth=epoch,id=selected;busy=true;const stop=beginPending(button,copy);
+async function act(button,copy,fn){if(busy||locked)return;const auth=epoch,id=selected;busy=true;starterFresh=false;refreshStarters();const stop=beginPending(button,copy);
  try{const msg=await fn();if(auth===epoch&&id===selected)banner(msg)}catch(e){if(auth===epoch&&id===selected)fail(e)}finally{stop();if(auth===epoch){busy=false;if(selected){lastCase="";await detail(selected)}else await loadList()}}}
 $("sync").onclick=()=>act($("sync"),"Queueing",async()=>{await api.sync();return "Sync queued. Cases update when the transport feed is processed."});
 $("takeover").onclick=()=>{if(!current||closed(current))return;const id=selected,claim=current.owner!=="human";if(!claim&&(reviewHold||evidence(current.timeline).held))return;
@@ -169,13 +180,13 @@ $("compose").onsubmit=e=>{e.preventDefault();if(!current||current.owner!=="human
   if(selected===id&&$("reply").value.trim()===txt)$("reply").value="";
   return "Reply added to the conversation.";
  })};
-$("review").onclick=async()=>{const id=selected,seq=++reviews,auth=epoch;if(!id)return;const stop=beginPending($("review"),"Checking");hide("review-result",true);
+$("review").onclick=async()=>{const id=selected,seq=++reviews,auth=epoch;if(!id)return;const stop=beginPending($("review"),"Checking");refreshStarters();hide("review-result",true);
  try{const r=await api.reviewCase(id);if(selected!==id||seq!==reviews||auth!==epoch)return;
  const d=node("dl");pair(d,"Carrier status",pretty(r.status));if(r.next_attempt?.date)pair(d,"Next attempt",[r.next_attempt.date,r.next_attempt.slot].filter(Boolean).join(" · "));if(typeof r.opted_out==="boolean")pair(d,"Opted out",r.opted_out?"Yes":"No");
  if(r.review){pair(d,"Write hold","Review required");reviewHold=true}
  const list=node("ul");for(const j of r.write_journal){if(own(actionNames,j.kind))list.append(node("li",pretty(j.kind,actionNames)+" · "+pretty(j.status,{applied:"Acknowledged",started:"Unconfirmed",rejected:"Rejected"})))}
  $("review-result").replaceChildren(node("h3","Carrier record"),node("p","Read-only check · "+stamp(Date.now())+" IST","ds-caption"),d);if(list.childElementCount)$("review-result").append(list);hide("review-result",false);lastCase="";await detail(id);
- }catch(e){if(seq===reviews&&auth===epoch&&selected===id)fail(e)}finally{stop()}};
+ }catch(e){if(seq===reviews&&auth===epoch&&selected===id)fail(e)}finally{stop();refreshStarters()}};
 loadList(true).then(()=>{const id=history.state?.delliveryFile;if(!locked&&validId(id))openCase(id,false)});
 window.setInterval(()=>{if(locked||busy||document.hidden)return;if(selected){if(!fileRead)detail(selected)}else if(!listRead)loadList()},10000);
 

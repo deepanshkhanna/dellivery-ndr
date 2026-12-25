@@ -43,7 +43,7 @@ const headers={Authorization:"Bearer "+appToken,"Content-Type":"application/json
     await page.locator("#chat-theme").click();await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark");
     await open("DEMO-ADDRESS");assert.equal(await page.locator("html").getAttribute("lang"),"hi-Latn");
     await open("DEMO-RETURN");assert.equal(await page.locator("html").getAttribute("lang"),"hi");await verifyFrame();
-    await open("DEMO-RETRY");await page.locator("#chat-draft-time").click();assert.match(await page.locator("#cust-input").inputValue(),/reschedule/i);assert.deepEqual(allWrites,[]);
+    await open("DEMO-RETRY");await page.locator("#chat-draft-time").focus();await page.keyboard.press("Enter");await page.locator("#slot-day").waitFor();assert.equal(await page.locator("#cust-input").inputValue(),"");await verifyFrame();await page.locator("#slot-period").selectOption("evening");await page.locator("#slot-insert").click();assert.match(await page.locator("#cust-input").inputValue(),/\d{4}-\d{2}-\d{2} in the evening/);assert.deepEqual(allWrites,[]);
     await send("Deliver today evening");await page.waitForFunction(()=>/re-attempt on 2027-01-04, evening\. Is that correct\?/i.test(document.querySelector("#cust-messages").innerText));
     await send("Yes");await page.locator("#chat-retry").waitFor();await page.waitForFunction(()=>!document.querySelector("#chat-retry").disabled);
     assert.equal(await page.locator("#cust-input").isDisabled(),true);

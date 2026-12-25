@@ -62,3 +62,14 @@ html[data-theme=dark] .cc-page { --cc-mine:#274634; --cc-rail:#0e1d19; }
 @media(max-width:550px){.cc-shell{border:0;}.cc-reader{scrollbar-gutter:auto;}}
 @media(max-height:500px){.cc-header{padding-block:6px;}.cc-context{min-height:39px;}.cc-suggestions:not([hidden]){display:none;}.cc-hints{margin-top:2px;}.cc-compose{padding-block:5px;}}
 @media(prefers-reduced-motion:reduce){.cc-page *{scroll-behavior:auto !important;}}
+
+.cc-picker {padding:7px 0 10px;}
+.cc-picker p {margin:0 0 6px;color:var(--ds-muted);font-size:.8rem;line-height:1.35;}
+.cc-picker-fields {display:flex;flex-wrap:wrap;gap:8px;}
+.cc-picker-fields label {flex:1 1 125px;min-width:0;max-width:100%;display:grid;gap:2px;font-size:.8rem;}
+.cc-picker-fields select,.cc-picker-actions button {font:inherit;color:var(--ds-text);background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:5px;padding:5px;min-height:40px;}
+.cc-picker-fields select {width:100%;}
+.cc-picker-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+.cc-picker-actions button {padding-inline:10px;}
+#slot-insert {background:var(--ds-action);color:var(--ds-on-action);}
+@media(max-height:500px){.cc-picker {max-height:28dvh;overflow-y:auto;}}

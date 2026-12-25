@@ -100,6 +100,21 @@ erDiagram
 
 Relationships include application-level and declared schema relationships; logical contact matching is not a foreign key. Source: [app.py](../app.py).
 
+## Frontend-only workflow layer
+
+~~~mermaid
+flowchart LR
+    Slot["Four-language slot picker"] -->|"editable draft only"| Customer["Customer composer"]
+    Macro["Localized operator starters"] -->|"editable draft only"| Desk["Human-owned case composer"]
+    Guide["Demo-only scenario guide"] -->|"navigate to actual fixture"| Desk
+    Cases["Complete synthetic case list"] -->|"local aggregation"| Mix["Exception reason / disposition worklist"]
+    Mix -->|"open a matching case"| Desk
+    Customer -->|"explicit Send + existing confirmation"| API["Existing Flask API and policy"]
+    Desk -->|"explicit Send; ownership/STOP checks"| API
+~~~
+
+The worklist and guide appear only in the synthetic reviewer workspace and require a complete, unfiltered list from the current session. Slot dates are requestable policy dates, not carrier capacity. The operator templates insert text, never actions. No persistent data-model or consent-policy changes were necessary. The database diagram above remains unchanged.
+
 ## Decisions and trade-offs
 
 | Decision | Benefit | Limit / rollout next step |

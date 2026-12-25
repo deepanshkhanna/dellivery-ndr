@@ -33,11 +33,22 @@ The demo prints a loopback address, temporary ops token and date-aware example p
 | Four-language recovery, confirmation | tests/test_conversation.py, tests/test_policy_invariants.py, tests/test_eval_pack.py. Fresh synthetic case; choose valid date and slot; confirm after verifying displayed values. |
 | Exact evaluator APIs and acknowledgement | tests/test_api_contract.py, tests/test_release_tms.py; [request examples](../README.md#exact-evaluator-contract). |
 | Durable restart and retry | tests/test_durability.py, tests/test_release_state.py; synthetic commit-before-response-loss fixture, same key, one applied action. |
-| Ops list, filters, chat, handoff, metrics | tests/ui/README.md; GitHub Actions runs integrated and browser checks. |
+| Ops list, filters, chat, handoff, metrics | tests/ui/README.md; GitHub Actions runs integrated API/Flask checks; real Chrome checks were run separately. |
 | Safety, consent, STOP, privacy | tests/test_release_privacy.py, tests/test_release_policy.py, tests/test_policy_invariants.py. |
 | Optional classifier | tests/test_intent_model.py; no classifier-based shipment mutation. |
 
 Run the base CI checks with python -m scripts.backend_qa. Supplied-corpus replay is documented in the README; retain the pilot archive outside Git. Use live isolated sandbox smoke only with known sandbox data; do not infer organizer results or actual deliveries from local tests.
+
+## Bonus feature checks
+
+| Feature | Verification |
+| --- | --- |
+| Localized slot picker | tests/ui/slot-picker.test.mjs; actual Chrome checked four languages, keyboard and narrow viewport; 12 locale/slot parser combinations, Sunday and IST midnight boundaries, zero writes on selection. |
+| Exception worklist | tests/ui/worklist.test.mjs; seven-case scoped count, filters/incomplete pages, unknown reasons, no false delivery claim, confirmed synthetic action updates count, private desk hidden. |
+| Operator draft starters | tests/ui/reply-starters.test.mjs; four-language drafts, preserve unsent text, zero POST on insertion, explicit Send, STOP/closed/ownership/uncertain guard, carrier evidence. |
+| Guided scenarios | tests/ui/guides.test.mjs; exact fictional cases, closed/stale/filtered guards, three actual Chrome navigation paths, no automatic send or reset. |
+
+Combined local verification: 250 backend tests and 73 subtests, 16 UI/API tests (including Flask integration), lint and formatting passed. Each bonus also had isolated Chrome functional checks. No extra dependency, database migration, or live TMS call is required.
 
 ## Manual walkthrough
 

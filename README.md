@@ -8,6 +8,15 @@ A failed cash-on-delivery shipment gets a private web chat in the customer's lan
 
 **Review package:** [Submission quick start and verification map](docs/submission-checklist.md) | [AI assistance log](docs/ai-usage-log.md) | [Architecture, data model and trade-offs](docs/architecture.md).
 
+## Reviewer and operator workflow bonuses
+
+- **Localized delivery slot picker:** English, Hindi, Hinglish and Tamil; eligible India-time dates and morning/afternoon/evening choices fill an editable request. A choice does not send, confirm or book anything; the existing server policy remains authoritative.
+- **Exception worklist:** a reason-by-current-disposition summary and case drilldown for the visitor's complete unfiltered synthetic session. Recorded recovery actions are counted separately, never as delivered parcels. The summary is hidden for incomplete or filtered pages.
+- **Operator reply starters:** neutral localized drafts for an eligible human-owned case; no automatic sending or overwriting unsent text. Carrier-pending copy appears only with supporting timeline evidence. The existing ownership and STOP rules still govern Send.
+- **Guided reviewer scenarios:** optional fictional reattempt, lost response and opt-out walkthroughs. Show expected behavior alongside actual current case state; never autoplay, reset, or claim success before evidence.
+
+These additions are UI-only; existing private operator auth, synthetic session isolation, evaluator endpoints, database schema and TMS write paths are unchanged.
+
 ## Run on Windows
 
 Use PowerShell in the project folder. Python 3.12 is recommended. The built-in development server listens only on the laptop. No virtual-environment activation or PowerShell execution-policy changes are required.

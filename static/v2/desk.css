@@ -25,3 +25,35 @@
  .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,6ch),1fr))}
  .metrics>div,.metrics>div>*{min-width:0;overflow-wrap:anywhere}
 }
+
+/* Optional reviewer-only drill-down. No color-only categories or wide data table. */
+.reason-mix{margin-block:12px;padding:0 12px;min-width:0;color:var(--ds-text)}
+.reason-mix summary{padding:9px 2px;cursor:pointer;overflow-wrap:anywhere;line-height:1.4}
+.reason-mix .mix-size{margin-inline-start:10px;color:var(--ds-muted)}
+.reason-mix .mix-note{color:var(--ds-muted);margin:0 0 8px}
+.mix-groups details{border-top:1px solid var(--ds-line);padding-inline:4px}
+.mix-groups summary{font-size:.85rem}
+.mix-counts{margin-inline-start:10px;color:var(--ds-muted);font-size:.8rem}
+.mix-groups ul{list-style:none;display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px;padding:0}
+.mix-groups li,.mix-groups button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+@media(max-width:600px){.mix-counts{display:block;margin-inline-start:1rem}.reason-mix summary{min-height:42px}.mix-groups li button{min-height:42px}}
+
+/* Canned text stays local until the operator explicitly sends the editable draft. */
+#reply-starters{min-inline-size:0;margin:0 0 12px;padding:0;border:0}
+#reply-starters legend{padding:0;font-size:13px;font-weight:600}
+.starter-actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.starter-actions button{min-height:36px;white-space:normal;text-align:start}
+#starter-hint{color:var(--ds-muted);line-height:1.4}
+@media(max-width:640px){.starter-actions button{min-height:44px}}
+
+/* Optional, non-mutating guide for the synthetic reviewer workspace only. */
+.guide-menu,.case-guide{min-width:0;margin-block:10px;padding:0 12px;color:var(--ds-text)}
+.guide-menu summary{cursor:pointer;padding:10px 2px}
+.guide-buttons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.guide-buttons button{min-height:42px;max-width:100%;white-space:normal}
+.case-guide{padding:12px;line-height:1.5;overflow-wrap:anywhere}
+.case-guide .guide-title{margin:4px 0}
+.case-guide .guide-example{display:block;margin-block:8px;font-weight:600}
+.case-guide .guide-example textarea{display:block;width:100%;max-width:36rem;margin-top:4px}
+.case-guide .guide-observed{color:var(--ds-muted)}
+@media(max-width:640px){.guide-menu summary,.guide-buttons button{min-height:44px}}

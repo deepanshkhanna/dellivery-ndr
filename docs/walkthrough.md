@@ -2,6 +2,8 @@
 
 ## Five-minute desk demo
 
+For the no-login synthetic reviewer workspace, use the optional scenario guide to navigate to a fresh fixture and inspect its actual state. The localized slot picker and human-only reply starters populate editable drafts; only explicit Send performs a turn. The demo exception worklist is limited to this visitor's complete synthetic session.
+
 1. **Recover a delivery.** In an isolated sandbox tenant, sync NDRs, open a “customer unreachable” case, and open its customer chat. Request a valid date and slot in the customer's language. Show the confirmation question first: no courier action should exist yet. Confirm, then inspect the timeline. The TMS acknowledgement is the release condition for the final customer reply.
 2. **Prevent a bad correction.** In an address case supply a house or flat number, landmark and a malformed or unserviceable pincode. The agent asks for a correction; it does not write that address. Use a serviceable pincode, check what will be saved, then confirm.
 3. **Give control back to people.** Take over another open conversation and send a desk reply. The automated policy stays quiet. Send STOP from the customer view. The customer sees one acknowledgement and neither the desk nor the agent can send a follow-up.

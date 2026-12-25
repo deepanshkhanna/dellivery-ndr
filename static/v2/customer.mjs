@@ -1,5 +1,6 @@
 import { createDeskApi } from "./api.mjs";
 import { beginPending, changeTheme, showSkeleton } from "./motion.mjs";
+import {requestDays,displayDay,draftSlot,slotCopy,slotKeys} from "./slot-picker.mjs";
 const copy = {
     en: {
       recorded: "Your message is in this conversation. You don't need to send it again.",
@@ -269,7 +270,9 @@ export function startChat(){
     hidden("chat-loading",!!snapshot||invalid||readFailed);el("chat-loading").querySelector("p").textContent=t.opening;
     log.setAttribute("aria-label",t.conversation);scroll.setAttribute("aria-label",t.conversation);
     const starters=canWrite()&&s==="open"&&!latest.some(m=>customerRoles.has(m.role)||staffRoles.has(m.role));
-    hidden("chat-starters",!starters);text("chat-draft-address",t.address);text("chat-draft-time",t.time);
+    hidden("chat-starters",!starters);timeStarter.disabled=!starters||input.value!=="";
+    if(timeStarter.disabled)hidePicker();
+    text("chat-draft-address",t.address);text("chat-draft-time",t.time);
     const note=invalid?"invalid":readFailed?"reconnect":pending?.decision==="changed"?"changed":pending?.stop&&s==="opted_out"?"stopUncertain":pending?"uncertain":needsRead&&snapshot?"sync":errorKey;
     hidden("chat-receipt",!note);text("chat-notice",t[note]||"");hidden("chat-check",invalid||!note||sending);
     hidden("chat-new",!canStartFresh());el("chat-new").disabled=!canStartFresh();
@@ -383,9 +386,36 @@ export function startChat(){
   };
   el("chat-retry").onclick=()=>pending&&submit(pending.text,"retry");
   el("stop-closed").onclick=()=>submit("STOP","stop");
-  for(const [id,key] of [["chat-draft-address","addressDraft"],["chat-draft-time","timeDraft"]]){
-    el(id).onclick=()=>{if(canWrite()&&!input.value.trim()){input.value=tr()[key];input.dispatchEvent(new Event("input"));}input.focus();};
+  const timeStarter=el("chat-draft-time"), picker=el("slot-picker"), daySelect=el("slot-day"), periodSelect=el("slot-period");
+  let pickerKey="";
+  function hidePicker(){picker.hidden=true;timeStarter.setAttribute("aria-expanded","false");}
+  function fillPicker(){
+    const days=requestDays(), key=lang+days.join(",");
+    if(key===pickerKey)return;
+    const oldDay=daySelect.value, oldPeriod=periodSelect.value, t=slotCopy(lang);
+    const option=(value,label)=>{const opt=document.createElement("option");opt.value=value;opt.textContent=label;return opt;};
+    daySelect.replaceChildren(...days.map(d=>option(d,displayDay(lang,d))));
+    periodSelect.replaceChildren(...slotKeys.map((s,i)=>option(s,t.parts[i])));
+    if(days.includes(oldDay))daySelect.value=oldDay;
+    if(slotKeys.includes(oldPeriod))periodSelect.value=oldPeriod;
+    text("slot-day-label",t.day);text("slot-period-label",t.slot);text("slot-insert",t.add);text("slot-cancel",t.cancel);text("slot-hint",t.hint);
+    pickerKey=key;
   }
+  timeStarter.onclick=()=>{
+    if(timeStarter.disabled||!canWrite()||el("chat-starters").hidden||input.value!=="")return;
+    if(!picker.hidden){hidePicker();return;}
+    fillPicker();picker.hidden=false;timeStarter.setAttribute("aria-expanded","true");daySelect.focus();
+  };
+  el("slot-insert").onclick=()=>{
+    if(picker.hidden||!canWrite()||el("chat-starters").hidden||input.value!=="")return;
+    const value=draftSlot(lang,daySelect.value,periodSelect.value);
+    if(!value){fillPicker();daySelect.focus();return;}
+    hidePicker();input.value=value;input.dispatchEvent(new Event("input"));input.focus();
+  };
+  const cancelPicker=()=>{hidePicker();timeStarter.focus();};
+  el("slot-cancel").onclick=cancelPicker;
+  picker.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();cancelPicker();}});
+  el("chat-draft-address").onclick=()=>{if(canWrite()&&!input.value.trim()){hidePicker();input.value=tr().addressDraft;input.dispatchEvent(new Event("input"));}input.focus();};
   const themeButton=el("chat-theme");
   const applyTheme=v=>{document.documentElement.dataset.theme=v;themeButton.setAttribute("aria-pressed",String(v==="dark"));};
   try{applyTheme(localStorage.getItem("dellivery-theme")==="light"?"light":"dark");}catch{applyTheme("dark");}
