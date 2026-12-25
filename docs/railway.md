@@ -1,6 +1,6 @@
 # Railway deployment and evaluator handoff
 
-[Hosted desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health check](https://endearing-reverence-production-89b9f4af.up.railway.app/health) · [Deployed source: `872501d`](https://github.com/deepanshkhanna/dellivery-ndr/commit/872501d44a1987f22d216ff1e5e57d0c3de940b6)
+[Hosted desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health check](https://endearing-reverence-production-89b9f4af.up.railway.app/health) · [Deployed source: `d2303eb`](https://github.com/deepanshkhanna/dellivery-ndr/commit/d2303eba8864fc0f8fd6890a6ab2160e343d1703)
 
 The operator desk, customer web chat and evaluator API share one HTTPS origin. At handoff, `GET /health` returned HTTP 200 and `{"status":"ok"}`. The service runs one replica backed by one volume at `/app/data`, with `ENABLE_EVAL_HOOKS=true` and `ENABLE_POLLING=false`. Background imports are off; the desk can manually sync a configured sandbox tenant. A healthy process does not by itself verify a hosted conversation or TMS write. An evaluator supplies its **own sandbox key and an AWB from that tenant**, never an operator token. See the [exact requests and responses](../README.md#exact-evaluator-contract).
 
@@ -8,7 +8,9 @@ Reviewer release: the public root opens the isolated synthetic reviewer demo at 
 
 December 25 reviewer release verification: 250 local pytest tests and 73 subtests, Ruff and format checks, 7 JavaScript API/Flask integration checks, and all three GitHub Actions jobs passed. Local Chrome rendered a dark, no-login desk. The deployed public root redirected to /demo/ and loaded seven fictional cases; health, secure scoped session cookie, independent-session isolation, private ops rejection, evaluator validation, and a complete confirmed synthetic reattempt all passed (15 hosted checks). No real TMS mutation was made during these reviewer checks. [Release CI](https://github.com/deepanshkhanna/dellivery-ndr/actions/runs/51812248739).
 
-Bonus promotion candidate: UI-only localized slot picker, complete synthetic-session exception worklist, human reply drafts and guided reviewer scenarios. The backend and Docker entry point are unchanged. Prior to promotion, the exact feature branch passed 250 backend tests, 73 subtests, 16 UI/API tests, lint/format and separate local Chrome checks. Reconfirm the live root, synthetic-only controls and private/evaluator authorization boundaries after deployment. The preceding verified reviewer revision remains the rollback target.
+Bonus release: UI-only localized slot picker, complete synthetic-session exception worklist, human reply drafts and guided reviewer scenarios. The backend and Docker entry point are unchanged. Prior to promotion, the exact feature branch passed 250 backend tests, 73 subtests, 16 UI/API tests, lint/format and separate local Chrome checks. Reconfirm the live root, synthetic-only controls and private/evaluator authorization boundaries after deployment. The preceding verified reviewer revision remains the rollback target.
+
+December 25 final bonus deployment: application d2303eb on the same Railway service, volume and $10 shared compute cap. [Exact application CI](https://github.com/deepanshkhanna/dellivery-ndr/actions/runs/51816304779) passed all three jobs. 28 hosted HTTP/asset/isolation checks passed, including matching all eight modified/new UI asset SHA-256 hashes to the committed export, no unauthenticated private access, invalid evaluator input rejection, and one confirmed synthetic reattempt. Independent real Chrome smoke on the live root at 390x844 and 1440x900 exercised all four features, persisted the light preference, kept private ops locked, and observed exactly four explicitly initiated demo POSTs; no real or evaluator writes. Previous verified application 872501d remains rollback. Temporary browser closed. This documentation update does not change the deployed application.
 
 ## Configure a single backend service
 
@@ -42,7 +44,7 @@ From the repository root in Windows PowerShell, export only objects present in t
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$rev = '872501d44a1987f22d216ff1e5e57d0c3de940b6'  # or another reviewed commit SHA
+$rev = 'd2303eba8864fc0f8fd6890a6ab2160e343d1703'  # or another reviewed commit SHA
 $stage = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("ndr-release-" + [guid]::NewGuid()))
 $src = New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'source')
 $zip = Join-Path $stage.FullName 'source.zip'
