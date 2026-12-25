@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 serve() {
-    exec "$@" gunicorn --workers 1 --threads 8 --timeout 150 --bind "0.0.0.0:${PORT:-8000}" 'app:create_app()'
+    exec "$@" gunicorn --workers 1 --threads 8 --timeout 150 --bind "0.0.0.0:${PORT:-8000}" 'reviewer:create_review_app()'
 }
 if [ "$(id -u)" = "0" ]; then
     # A new mounted volume may be root-owned. Fix just the known data path

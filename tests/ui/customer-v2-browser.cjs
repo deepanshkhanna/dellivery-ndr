@@ -39,8 +39,8 @@ const headers={Authorization:"Bearer "+appToken,"Content-Type":"application/json
     const verifyFrame=async()=>{const dims=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,footer:document.querySelector("footer").getBoundingClientRect().bottom,h:innerHeight}));assert(dims.scroll<=dims.width+1);assert(dims.footer<=dims.h+1);};
     const send=async t=>{await page.locator("#cust-input").fill(t);await page.locator("#cust-send").click();};
     await open("DEMO-PREPAID");assert.equal(await page.locator("html").getAttribute("lang"),"ta");assert.match(await page.locator("#cust-messages").innerText(),/[\u0b80-\u0bff]/u);await verifyFrame();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark");await page.locator("#chat-theme").click();await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
     await page.locator("#chat-theme").click();await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark");
-    await page.locator("#chat-theme").click();await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
     await open("DEMO-ADDRESS");assert.equal(await page.locator("html").getAttribute("lang"),"hi-Latn");
     await open("DEMO-RETURN");assert.equal(await page.locator("html").getAttribute("lang"),"hi");await verifyFrame();
     await open("DEMO-RETRY");await page.locator("#chat-draft-time").click();assert.match(await page.locator("#cust-input").inputValue(),/reschedule/i);assert.deepEqual(allWrites,[]);

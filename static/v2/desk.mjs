@@ -23,7 +23,9 @@ const code = e => e?.type ?? e?.event;
 const validId = v => typeof v==="string" && /^[a-zA-Z0-9_-]+$/.test(v);
 function getSaved(store,key) {try{return window[store].getItem(key)??""}catch{return ""}}
 function save(store,key,value) {try{if(value)window[store].setItem(key,value);else window[store].removeItem(key)}catch{}}
-let token=getSaved("sessionStorage","ndr-desk-access"), theme=getSaved("localStorage","dellivery-theme")==="dark"?"dark":"light";
+const isDemo=location.pathname.startsWith("/demo/");
+let token=isDemo?"":getSaved("sessionStorage","ndr-desk-access"), theme=getSaved("localStorage","dellivery-theme")==="light"?"light":"dark";
+if(isDemo){const label=document.querySelector(".top-title");label.textContent="Reviewer demo · synthetic data only";document.querySelector(".ledger-intro p").textContent="Interactive fictional shipments. Do not enter real customer data. Demo session expires after 30 minutes.";}
 function applyTheme(){document.documentElement.dataset.theme=theme;$("theme").setAttribute("aria-pressed",String(theme==="dark"))}
 applyTheme();$("theme").addEventListener("click",e=>changeTheme(e,()=>{theme=theme==="dark"?"light":"dark";applyTheme();save("localStorage","dellivery-theme",theme)}));
 const api=createDeskApi({getOpsToken:()=>token});
@@ -94,7 +96,7 @@ function drawList(l){const fingerprint=JSON.stringify([l.cases,l.total,offset,fi
 }}
 function rowButton(id){return Array.from($("rows").querySelectorAll("[data-case]")).find(b=>b.dataset.case===id)}
 $("rows").addEventListener("click",e=>{const id=e.target.closest("tr")?.dataset.id;if(id)openCase(id)});
-function fail(e){if(e.status===401||e.status===403){lockDesk(token?"Token not accepted. Enter a valid ops token.":"");return}banner(e.message||"Could not load this workspace.","attention");set("connection","Last read failed")}
+function fail(e){if(isDemo&&(e.status===401||e.status===403)){banner("Demo session expired. Reload the page to start again.","attention");set("connection","Demo expired");return}if(e.status===401||e.status===403){lockDesk(token?"Token not accepted. Enter a valid ops token.":"");return}banner(e.message||"Could not load this workspace.","attention");set("connection","Last read failed")}
 function lockDesk(message=""){++epoch;++lists;++details;++reviews;busy=false;locked=true;token="";save("sessionStorage","ndr-desk-access","");selected=current=null;rows=[];offset=0;filters={q:"",status:"",reason:"",owner:"",language:""};$("query").value="";filterUI();lastList=lastCase=lastMetric="";endList();endFile();hideFilters();hide("lock",true);hide("access",false);hide("ledger",true);hide("file",true);$("rows").replaceChildren();$("messages").replaceChildren();$("timeline").replaceChildren();$("details").replaceChildren();$("review-result").replaceChildren();$("customer-link").removeAttribute("href");for(const key of ["reply","token"])$(key).value="";for(const key of ["case-id","case-sub","case-title","customer-evidence","customer-note","case-status","write-state","write-note","next-action","ownership","range"])set(key,"");renderMetrics({});uncertainReplies.clear();clearShortcut();set("reply-note","");hide("reply-note",true);set("connection","Desk locked");set("auth-error",message);hide("auth-error",!message);banner();history.replaceState(null,"",location.pathname);$("token").focus()}
 $("lock").onclick=()=>lockDesk();$("auth-form").onsubmit=async e=>{e.preventDefault();token=$("token").value.trim();$("token").value="";if(!token)return;locked=false;const stop=beginPending($("unlock"),"Unlocking");try{await loadList(true);if(!locked&&token)save("sessionStorage","ndr-desk-access",token)}finally{stop()}};
 async function loadList(skeleton=false,manual=false){
@@ -104,7 +106,7 @@ async function loadList(skeleton=false,manual=false){
  if(seq!==lists||auth!==epoch||selected||locked)return;
  if(l.total>0&&offset>=l.total){offset=Math.floor((l.total-1)/limit)*limit;return loadList(true)}
  if(!l.total)offset=0;
- hide("ledger",false);hide("access",true);hide("lock",!token);set("connection","Desk online");drawList(l);renderMetrics(m);if(manual)banner("Ledger refreshed.");else if($("notice").dataset.source==="read")banner();delete $("notice").dataset.source;
+ hide("ledger",false);hide("access",true);hide("lock",!token);set("connection",isDemo?"Demo online":"Desk online");drawList(l);renderMetrics(m);if(manual)banner("Ledger refreshed.");else if($("notice").dataset.source==="read")banner();delete $("notice").dataset.source;
  }catch(e){if(seq===lists&&auth===epoch&&!selected){clearRows();fail(e);if(!locked){$("notice").dataset.source="read";set("empty","Could not load the current queue. Refresh to try again.");hide("empty",false)}}}
  finally{if(listRead===seq)listRead=0;if(seq===lists&&!selected)endList($("ledger-table"))}
 }
@@ -122,7 +124,7 @@ function evidence(events){
 const eventTitle = e=>pretty(code(e),eventNames);
 function pair(list,k,v){const div=node("div");div.append(node("dt",k),node("dd",String(v??"—")));list.append(div)}
 function ledgerLink(c){const a=$("customer-link");a.removeAttribute("href");a.hidden=true;
- if(typeof c.customer_url!=="string")return;try{const u=new URL(c.customer_url,location.origin);if(u.origin===location.origin&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/chat\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)){a.href=u.href;a.hidden=false}}catch{}}
+ if(typeof c.customer_url!=="string")return;try{const u=new URL(c.customer_url,location.origin);if(u.origin===location.origin&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/chat\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)){a.href=isDemo?"/demo"+u.pathname:u.href;a.hidden=false}}catch{}}
 function drawCase(c){const stampKey=JSON.stringify(c);if(stampKey===lastCase)return;lastCase=stampKey;current=c;const write=evidence(c.timeline),cm=customerMessage(c),human=c.owner==="human",done=closed(c),reason=pretty(c.reason,reasonNames);
  set("case-id","Case file / "+(c.awb||"Shipment"));set("case-title",reason);set("case-sub",[c.brand,pretty(c.payment_mode,{cod:"Cash on delivery",prepaid:"Prepaid"}),pretty(c.language,langNames)].filter(Boolean).join(" · "));badge($("case-status"),pretty(c.status,statusNames),tone(c));
  set("customer-evidence",cm?cm.text:"No customer response recorded");set("customer-note",cm?"Latest customer message · "+stamp(cm.at??cm.created_at)+" IST":"The agent’s opening message does not establish consent.");
@@ -138,7 +140,7 @@ function drawCase(c){const stampKey=JSON.stringify(c);if(stampKey===lastCase)ret
 }
 async function detail(id,first=false,origin=null){const seq=++details,auth=epoch;fileRead=seq;
  if(first&&!caseSkeleton)caseSkeleton=showSkeleton($("case-surface"));
- try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;drawCase(c);set("connection","Desk online");endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(fileRead===seq)fileRead=0;if(seq===details)endFile($("case-content"))}}
+ try{const c=await api.getCase(id);if(selected!==id||seq!==details||auth!==epoch)return;drawCase(c);set("connection",isDemo?"Demo online":"Desk online");endFile($("case-content"));if(first){revealCase(origin,$("case-content"));$("case-title").focus({preventScroll:true})}}catch(e){if(selected!==id||seq!==details||auth!==epoch)return;if(first){hide("case-error",false);set("case-error","Case unavailable. Go back to the ledger to retry.")}fail(e)}finally{if(fileRead===seq)fileRead=0;if(seq===details)endFile($("case-content"))}}
 function openCase(id,push=true){if(locked||!validId(id))return;const origin=rowButton(id)?.getBoundingClientRect();restoreY=window.scrollY;++lists;endList();hideFilters();lastCase="";reviewHold=false;++reviews;current=null;selected=id;$("reply").value="";hide("review-result",true);$("review-result").replaceChildren();hide("case-content",true);hide("case-error",true);hide("ledger",true);hide("file",false);banner();chooseTab("conversation");if(push)history.pushState({delliveryFile:id},"",location.pathname);window.scrollTo(0,0);detail(id,true,origin)}
 async function returnToLedger(){const id=selected;selected=current=null;++details;++reviews;endFile();lastCase="";hide("file",true);hide("ledger",false);$("reply").value="";hide("review-result",true);banner();window.scrollTo(0,restoreY);(rowButton(id)||$("query")).focus({preventScroll:true});await loadList()}
 function back(){if(history.state?.delliveryFile)history.back();else returnToLedger()}

@@ -4,7 +4,9 @@ A failed cash-on-delivery shipment gets a private web chat in the customer's lan
 
 **Architecture:** TMS polling → multilingual conversation policy → customer chat → persisted write intent → TMS acknowledgement → ops timeline. Shipment decisions and consent checks are deterministic. An optional local intent classifier can help clarify ambiguous replies; the pilot does not send customer messages to a third-party model. The web chat simulates the customer channel. It does not send a real WhatsApp message or initiate a phone call.
 
-**Hosted sandbox:** [Open the desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health](https://endearing-reverence-production-89b9f4af.up.railway.app/health). The operator desk requires a private token. Automated reviewers use the [evaluator endpoints](#exact-evaluator-contract) with their own sandbox tenant key; they do **not** need operator credentials.
+**Hosted sandbox:** [Open the desk](https://endearing-reverence-production-89b9f4af.up.railway.app/) · [Health](https://endearing-reverence-production-89b9f4af.up.railway.app/health). The public root opens an interactive **synthetic reviewer demo**, with dark mode by default and an optional light theme. No login is needed. The separate [private operator desk](https://endearing-reverence-production-89b9f4af.up.railway.app/ops/) requires an ops token; never share this credential publicly. Automated reviewers use the [evaluator endpoints](#exact-evaluator-contract) with their own sandbox tenant key; they do **not** need operator credentials.
+
+**Review package:** [Submission quick start and verification map](docs/submission-checklist.md) | [AI assistance log](docs/ai-usage-log.md) | [Architecture, data model and trade-offs](docs/architecture.md).
 
 ## Run on Windows
 

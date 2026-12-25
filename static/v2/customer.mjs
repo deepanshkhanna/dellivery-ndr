@@ -240,7 +240,8 @@ export function reconcileTurn(turn, snapshot){
 }
 
 export function startChat(){
-  const api=createDeskApi(), path=/^\/chat\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname);
+  if(location.pathname.startsWith("/demo/")) document.getElementById("demo-notice").hidden=false;
+  const api=createDeskApi(), path=/^(?:\/demo)?\/chat\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname);
   const token=path?.[1], input=el("cust-input"), scroll=el("chat-scroll"), log=el("cust-messages");
   let snapshot=null, lang="en", invalid=!token, readBusy=false, sending=false, needsRead=true, epoch=0;
   let pending=null, readFailed=false, errorKey="", latest=[], lastLang="", busyDone=null, handoff=null;
@@ -387,7 +388,7 @@ export function startChat(){
   }
   const themeButton=el("chat-theme");
   const applyTheme=v=>{document.documentElement.dataset.theme=v;themeButton.setAttribute("aria-pressed",String(v==="dark"));};
-  try{applyTheme(localStorage.getItem("dellivery-theme")==="dark"?"dark":"light");}catch{applyTheme("light");}
+  try{applyTheme(localStorage.getItem("dellivery-theme")==="light"?"light":"dark");}catch{applyTheme("dark");}
   themeButton.onclick=e=>changeTheme(e,()=>{const v=document.documentElement.dataset.theme==="dark"?"light":"dark";applyTheme(v);try{localStorage.setItem("dellivery-theme",v);}catch{}});
   const poll=()=>{if(!document.hidden&&(!closed()||pending)) refresh();};
   document.addEventListener("visibilitychange",poll);

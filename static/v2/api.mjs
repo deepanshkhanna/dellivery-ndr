@@ -67,6 +67,7 @@ export function createDeskApi({ getOpsToken = () => "", fetchImpl = globalThis.f
   if (typeof fetchImpl !== "function" || typeof getOpsToken !== "function") {
     throw new TypeError("A fetch function and token getter are required.");
   }
+  const prefix = globalThis.location?.pathname?.startsWith("/demo/") ? "/demo" : "";
   async function request(path, ops, body, signal, accepts) {
     const writing = body !== undefined;
     const headers = { Accept: "application/json" };
@@ -80,7 +81,7 @@ export function createDeskApi({ getOpsToken = () => "", fetchImpl = globalThis.f
     }
     let response;
     try {
-      response = await fetchImpl(path, {
+      response = await fetchImpl(prefix + path, {
         method: writing ? "POST" : "GET", headers, body: writing ? JSON.stringify(body) : undefined,
         mode: "same-origin", credentials: "same-origin", referrerPolicy: "no-referrer",
         cache: "no-store", redirect: "error", signal,

@@ -4,6 +4,8 @@
 
 The operator desk, customer web chat and evaluator API share one HTTPS origin. At handoff, `GET /health` returned HTTP 200 and `{"status":"ok"}`. The service runs one replica backed by one volume at `/app/data`, with `ENABLE_EVAL_HOOKS=true` and `ENABLE_POLLING=false`. Background imports are off; the desk can manually sync a configured sandbox tenant. A healthy process does not by itself verify a hosted conversation or TMS write. An evaluator supplies its **own sandbox key and an AWB from that tenant**, never an operator token. See the [exact requests and responses](../README.md#exact-evaluator-contract).
 
+Reviewer release: the public root opens the isolated synthetic reviewer demo at /demo/, while /ops/ retains the private operator desk and existing token requirement. The evaluator endpoints and health path remain unchanged. Verify all three boundaries after deploying the new revision. Demo state is temporary and not the mounted production case database.
+
 ## Configure a single backend service
 
 1. In the intended workspace, create or select a dedicated pilot project and add one **Empty Service** for the app. The pilot uses the CLI to upload a reviewed commit, not an automatic deploy from every push. Use a **single region and one replica**. Turn **Settings → Deploy → Serverless** off so the background recovery and reminder workers can run when no one is using the app. [Railway services](https://docs.railway.com/services) · [Replicas](https://docs.railway.com/deployments/scaling) · [Serverless settings](https://docs.railway.com/pricing/cost-control#enabling-serverless)

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark">
@@ -22,7 +22,7 @@
     <span class="cc-status" id="cust-status" role="status">Connecting</span>
     <button id="chat-refresh" class="cc-refresh" aria-label="Check status" title="Check status" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6 M5.5 8a7.5 7.5 0 0 1 12.8-2.4L20 9M4 15l1.7 3.3A7.5 7.5 0 0 0 18.5 16"/></svg></button>
   </div>
-  <div class="cc-reader" id="chat-scroll" tabindex="0" aria-label="Conversation">
+  <p id="demo-notice" hidden>Fictional reviewer chat only. Do not enter real customer information.</p><div class="cc-reader" id="chat-scroll" tabindex="0" aria-label="Conversation">
     <div id="chat-loading"><span></span><span></span><span></span><p>Opening your conversation.</p></div>
     <section id="cust-messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></section>
     <aside id="chat-receipt" class="cc-receipt" hidden><div class="cc-receipt-label"><i aria-hidden="true"></i><span id="receipt-label">Delivery support</span></div><p id="chat-notice" role="status"></p><div class="cc-actions"><button id="chat-check" type="button">Check status</button><button id="chat-retry" type="button" hidden>Retry same message</button><button id="chat-new" type="button" hidden>Write a new message</button></div></aside>
